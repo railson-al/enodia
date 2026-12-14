@@ -64,6 +64,44 @@ test("a host is created from the keyboard", async () => {
   });
 });
 
+test("a host signs in with a key created on the spot", async () => {
+  const key = {
+    id: "k1", name: "db.example", kind: "key", algorithm: "ssh-ed25519", fingerprint: "SHA256:abc", public_key: "ssh-ed25519 AAAA", host_count: 0,
+  };
+  const password = { ...key, id: "p1", name: "shared", kind: "password", algorithm: null, fingerprint: null, public_key: null };
+  const identities = [password];
+  const calls = mockBackend({
+    identity_list: () => [...identities],
+    identity_generate: () => {
+      identities.push(key as never);
+      return key;
+    },
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add host" }));
+  await userEvent.type(screen.getByLabelText("Address"), "db.example");
+  await userEvent.type(screen.getByLabelText("Username"), "admin");
+  expect(screen.getByRole("combobox", { name: "Password" }).textContent).toBe("Ask when connecting");
+  await userEvent.click(screen.getByRole("radio", { name: "SSH key" }));
+  expect(screen.getByRole("combobox", { name: "Key" }).textContent).toBe("No keys yet");
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(save.disabled).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "New key" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "New key" }));
+  expect(dialog.getByLabelText<HTMLInputElement>("Identity name").value).toBe("db.example");
+  await userEvent.click(dialog.getByRole("button", { name: "Generate key" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Key" }).textContent).toBe("db.example"));
+  expect(calls).not.toHaveBeenCalledWith("host_save", expect.anything());
+
+  // Going back to the password keeps the key for later, but does not save it.
+  await userEvent.click(screen.getByRole("radio", { name: "Password" }));
+  expect(screen.getByRole("combobox", { name: "Password" }).textContent).toBe("Ask when connecting");
+  await userEvent.click(screen.getByRole("radio", { name: "SSH key" }));
+  await userEvent.click(save);
+  expect(calls).toHaveBeenCalledWith("host_save", { host: expect.objectContaining({ identity_id: "k1" }) as unknown });
+});
+
 test("deleting a host asks first and focuses Cancel", async () => {
   const calls = mockBackend({ host_list: [HOST] });
   render(<App />);

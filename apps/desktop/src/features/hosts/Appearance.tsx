@@ -1,7 +1,8 @@
-import { Check } from "lucide-react";
-import { RadioGroup } from "radix-ui";
+import { Check, ChevronDown } from "lucide-react";
+import { Popover, RadioGroup } from "radix-ui";
 import { createElement, useId, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
+import { MENU_CONTENT } from "@/components/ui/menuStyles";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { useAction } from "@/components/ui/useAction";
 import { ipc } from "@/services/ipc";
@@ -30,7 +31,7 @@ export function AppearancePicker({ value, onChange }: { value: Appearance; onCha
       <Choices
         label="Icon"
         value={HOST_ICONS.some((icon) => icon.value === value.icon) ? (value.icon ?? DEFAULT_ICON) : DEFAULT_ICON}
-        onChange={(icon) => onChange({ ...value, icon: icon === DEFAULT_ICON ? null : icon })}
+        onChange={(icon) => onChange({ icon: icon === DEFAULT_ICON ? null : icon, color: value.color })}
       >
         {HOST_ICONS.map(({ value: name, label, icon: Icon }) => (
           <RadioGroup.Item
@@ -44,7 +45,7 @@ export function AppearancePicker({ value, onChange }: { value: Appearance; onCha
           </RadioGroup.Item>
         ))}
       </Choices>
-      <Choices label="Color" value={color ? (value.color ?? "") : ""} onChange={(next) => onChange({ ...value, color: next || null })}>
+      <Choices label="Color" value={color ? (value.color ?? "") : ""} onChange={(next) => onChange({ icon: value.icon, color: next || null })}>
         {[{ value: "", label: "No color" }, ...HOST_COLORS].map(({ value: name, label }) => (
           <RadioGroup.Item
             key={name}
@@ -85,6 +86,29 @@ function Choices({ label, value, onChange, children }: ChoicesProps) {
       <RadioGroup.Root aria-labelledby={id} value={value} onValueChange={onChange} className="flex flex-wrap gap-1">
         {children}
       </RadioGroup.Root>
+    </div>
+  );
+}
+
+/** The same choices inside a form, saved with the rest of it. */
+export function AppearanceButton({ value, onChange }: { value: Appearance; onChange: (value: Appearance) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-label text-muted">Icon</span>
+      <Popover.Root>
+        <Popover.Trigger
+          aria-label="Icon and color"
+          className="flex h-8 items-center justify-center gap-1 rounded-control border border-control bg-raised px-1.5 transition-colors duration-100 hover:bg-selected data-[state=open]:bg-selected"
+        >
+          <HostIcon host={value} />
+          <ChevronDown size={12} className="text-muted" aria-hidden />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content align="start" sideOffset={4} aria-label="Icon and color" className={cn(MENU_CONTENT, "w-60 p-3")}>
+            <AppearancePicker value={value} onChange={onChange} />
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }

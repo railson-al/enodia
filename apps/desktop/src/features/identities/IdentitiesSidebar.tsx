@@ -4,13 +4,15 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { SidebarHeader } from "@/components/shared/SidebarHeader";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
-import { SecretField, SelectField, TextArea, TextField } from "@/components/ui/Field";
+import { SecretField, TextField } from "@/components/ui/Field";
 import { ActionMenu, ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { useAction } from "@/components/ui/useAction";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
 import type { Identity } from "@/types";
+import { copyPublicKey } from "./actions";
+import { AddIdentity } from "./AddIdentity";
 
 export function IdentitiesSidebar() {
   const identities = useLibrary((s) => s.identities);
@@ -31,15 +33,10 @@ export function IdentitiesSidebar() {
     if (ok) await ipc.identities.remove(identity.id).catch((e: unknown) => notify(toError(e).message, "error"));
   };
 
-  const copyPublic = async (identity: Identity) => {
-    await navigator.clipboard.writeText(identity.public_key ?? "");
-    notify("Public key copied.");
-  };
-
   const menuFor = (identity: Identity): MenuItem[] => [
     ...(identity.kind === "key"
       ? [
-          { label: "Copy public key", onSelect: () => void copyPublic(identity) },
+          { label: "Copy public key", onSelect: () => void copyPublicKey(identity) },
           { label: "Export private key…", onSelect: () => setExporting(identity) },
         ]
       : []),
@@ -90,67 +87,6 @@ export function IdentitiesSidebar() {
       {renaming && <RenameIdentity identity={renaming} onClose={() => setRenaming(null)} />}
       {exporting && <ExportKey identity={exporting} onClose={() => setExporting(null)} />}
     </>
-  );
-}
-
-type Method = "generate" | "file" | "paste" | "password";
-
-function AddIdentity({ onClose }: { onClose: () => void }) {
-  const [method, setMethod] = useState<Method>("generate");
-  const [name, setName] = useState("");
-  const [secret, setSecret] = useState("");
-  const [passphrase, setPassphrase] = useState("");
-  const { pending, error, run } = useAction();
-  const importing = method === "file" || method === "paste";
-
-  const save = () =>
-    run(async () => {
-      if (method === "generate") await ipc.identities.generate(name);
-      else if (method === "password") await ipc.identities.addPassword(name, secret);
-      else if (method === "paste") await ipc.identities.import(name, secret, passphrase || null);
-      else if (!(await ipc.identities.importFile(name, passphrase || null))) return;
-      setSecret("");
-      setPassphrase("");
-      onClose();
-    });
-
-  return (
-    <Dialog title="Add identity" onClose={onClose}>
-      <FormBody
-        submit={method === "generate" ? "Generate key" : method === "file" ? "Choose file…" : "Save"}
-        pending={pending}
-        error={error?.message}
-        disabled={!name.trim() || ((method === "paste" || method === "password") && !secret)}
-        onSubmit={save}
-        onCancel={onClose}
-      >
-        <TextField label="Identity name" value={name} onChange={setName} />
-        <SelectField
-          label="Type"
-          value={method}
-          onChange={(value) => {
-            setMethod(value as Method);
-            setSecret("");
-          }}
-          options={[
-            { value: "generate", label: "Generate Ed25519 key" },
-            { value: "file", label: "Import private key from file" },
-            { value: "paste", label: "Paste private key" },
-            { value: "password", label: "Password" },
-          ]}
-        />
-        {method === "password" && <SecretField label="Password" value={secret} onChange={setSecret} />}
-        {method === "paste" && <TextArea label="Private key" mono rows={6} value={secret} onChange={setSecret} />}
-        {importing && (
-          <SecretField
-            label="Key passphrase"
-            hint="Only for protected keys. It is stored in the vault."
-            value={passphrase}
-            onChange={setPassphrase}
-          />
-        )}
-      </FormBody>
-    </Dialog>
   );
 }
 

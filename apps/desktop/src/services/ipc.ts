@@ -82,7 +82,7 @@ export const ipc = {
     import: (name: string, privateKey: string, passphrase: string | null) =>
       call<T.Identity>("identity_import", { name, privateKey, passphrase }),
     importFile: (name: string, passphrase: string | null) =>
-      call<boolean>("identity_pick_key", { name, passphrase }),
+      call<T.Identity | null>("identity_pick_key", { name, passphrase }),
     addPassword: (name: string, password: string) =>
       call<T.Identity>("identity_add_password", { name, password }),
     rename: (id: string, name: string) => call<undefined>("identity_rename", { id, name }),

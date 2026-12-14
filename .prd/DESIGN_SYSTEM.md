@@ -105,12 +105,14 @@ Janela desktop de referência 1280×800; mínima proposta 800×500, a validar. E
 | Button | 28–32px de altura; primary/secondary/ghost/destructive; loading impede double submit |
 | IconButton | 28–32px de área clicável, tooltip e aria-label; alvos maiores quando necessário |
 | Input / Select | 32px, label persistente, erro abaixo; não depender de placeholder |
+| Input × Select | input é rebaixado (`--bg`); Select é elevado (`--surface-raised`), com ícone da opção e seta separada por divisor, para reconhecer o seletor sem ler |
+| Segmented | 2–3 opções que mudam o restante do formulário (ex.: senha ou chave) |
 | Menu / lista suspensa | aparência única (`menuStyles.ts`) para menu de ações, menu de contexto e Select; linha com menu de ações abre os mesmos itens no clique direito; não usar `<select>` nativo |
 | HostRow | 28–32px, indentação de árvore, ícone e cor escolhidos pelo usuário (`hostIcons.ts`, tokens `--host-*`), nome truncado, ações no hover/foco |
 | Tab | nome, estado, close; seleção com cor + borda; drag com alternativa por teclado |
 | SplitPane | divider 1px, hit area maior; teclado para resize e troca de foco |
 | CommandPalette | modal ~560px, busca fuzzy, categorias, atalho, lista virtual se necessário |
-| Dialog | 400–520px padrão, título, consequência, ação primária e cancelamento |
+| Dialog | 400–520px padrão; até 800px em duas colunas com seções quando o formulário é longo (New host); título, consequência, ação primária e cancelamento |
 | Toast | mensagens transitórias não críticas; persistir falhas importantes no painel/contexto |
 | StatusDot | ícone + texto acessível: connected, connecting, offline, error, detached |
 | TransferRow | nome, progresso, tamanho, velocidade quando disponível, pause/cancel conforme suporte |
