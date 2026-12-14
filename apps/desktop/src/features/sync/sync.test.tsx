@@ -98,15 +98,19 @@ test("a managed host needs an explicit decision to trust the server", async () =
       <ConfirmDialog />
     </Tooltip.Provider>,
   );
-  const session = screen.getByLabelText<HTMLSelectElement>("Session");
-  await userEvent.selectOptions(session, "managed");
+  const session = screen.getByLabelText("Session");
+  const chooseManaged = async () => {
+    await userEvent.click(session);
+    await userEvent.click(await screen.findByRole("option", { name: "Managed by your server" }));
+  };
+  await chooseManaged();
   const warning = await screen.findByRole("alertdialog");
   expect(warning.textContent).toContain("can read and change everything");
   await userEvent.click(within(warning).getByRole("button", { name: "Cancel" }));
-  expect(session.value).toBe("direct");
-  await userEvent.selectOptions(session, "managed");
+  expect(session.textContent).toBe("Direct SSH");
+  await chooseManaged();
   await userEvent.click(await screen.findByRole("button", { name: "Trust my server" }));
-  await waitFor(() => expect(session.value).toBe("managed"));
+  await waitFor(() => expect(session.textContent).toBe("Managed by your server"));
 });
 
 test("the status bar names what needs attention", () => {

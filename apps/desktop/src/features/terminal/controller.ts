@@ -85,6 +85,29 @@ export class TerminalController {
     if (this.term.hasSelection()) await navigator.clipboard.writeText(this.term.getSelection());
   }
 
+  /** For menus, which get no paste event. Asks like any other paste. */
+  async pasteClipboard(): Promise<void> {
+    try {
+      await this.paste(await ipc.clipboard.read());
+    } catch (error) {
+      notify(toError(error).message, "error");
+    }
+  }
+
+  selectAll(): void {
+    this.term.selectAll();
+  }
+
+  /** Drops the scrollback and keeps the current line. */
+  clear(): void {
+    this.term.clear();
+  }
+
+  /** Whether the program on screen, such as vim or tmux, handles clicks itself. */
+  get capturesMouse(): boolean {
+    return this.term.modes.mouseTrackingMode !== "none";
+  }
+
   applyPreferences(value: Preferences): void {
     Object.assign(this.term.options, options(value));
     this.fit();

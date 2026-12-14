@@ -108,6 +108,10 @@ async fn desktops_sync_without_a_server() {
     edit(&a, "secret-from-c", None).await;
     until("a to b", async || names(&b).await.len() == 5).await;
     until("c is refused", async || {
+        // A device that was still sending when the revocation arrived may tell C.
+        if c.sync_overview().await.unwrap().revoked {
+            return true;
+        }
         let error = peer(&c, "B").await.error;
         error.is_some_and(|e| e.code == ErrorCode::PermissionDenied)
     })

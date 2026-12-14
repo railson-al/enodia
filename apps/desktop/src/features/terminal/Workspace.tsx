@@ -4,10 +4,11 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
+import { ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { WorkspaceMenu } from "@/features/workspaces/WorkspaceMenu";
 import { ResizeHandle } from "@/layouts/ResizeHandle";
 import { leaves, useWorkspace, type Pane, type Tab } from "@/stores/workspace";
-import { closeTab } from "./actions";
+import { closeTab, closeTabs } from "./actions";
 import { TerminalPane } from "./TerminalPane";
 
 export function Workspace() {
@@ -41,10 +42,38 @@ export function Workspace() {
   );
 }
 
+/** Module level, so it runs once per field and not on every render. */
+const selectAll = (input: HTMLInputElement | null) => {
+  input?.focus();
+  input?.select();
+};
+
 function TabBar() {
   const { tabs, activeTab, sessions, states, activateTab, moveTab, renameTab, openTab } = useWorkspace();
   const [renaming, setRenaming] = useState<string | null>(null);
   const dragged = useRef<string | null>(null);
+
+  // Renaming starts once the menu is gone; while open it would take the focus back.
+  const renameNext = useRef<string | null>(null);
+
+  const menuFor = (tab: Tab, index: number): MenuItem[] => [
+    { label: "Rename", onSelect: () => (renameNext.current = tab.id) },
+    { label: "Move left", disabled: index === 0, onSelect: () => moveTab(tab.id, index - 1) },
+    { label: "Move right", disabled: index === tabs.length - 1, onSelect: () => moveTab(tab.id, index + 1) },
+    { label: "Close", separated: true, destructive: true, onSelect: () => void closeTab(tab.id) },
+    {
+      label: "Close others",
+      destructive: true,
+      disabled: tabs.length === 1,
+      onSelect: () => void closeTabs(tabs.filter((t) => t.id !== tab.id).map((t) => t.id)),
+    },
+  ];
+  const onMenuClosed = (event: Event) => {
+    if (!renameNext.current) return;
+    event.preventDefault();
+    setRenaming(renameNext.current);
+    renameNext.current = null;
+  };
 
   const onKeyDown = (event: KeyboardEvent, tab: Tab, index: number) => {
     if (renaming) return;
@@ -71,58 +100,62 @@ function TabBar() {
           const paneStates = leaves(tab.root).map((pane) => states[sessions[pane.id] ?? ""]);
           const worst = paneStates.find((state) => state?.status !== "connected") ?? paneStates[0];
           return (
-            <div
-              key={tab.id}
-              id={`tab-${tab.id}`}
-              role="tab"
-              aria-selected={selected}
-              aria-controls={`panel-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              draggable={renaming !== tab.id}
-              onDragStart={() => (dragged.current = tab.id)}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={() => dragged.current && moveTab(dragged.current, index)}
-              onClick={() => activateTab(tab.id)}
-              onDoubleClick={() => setRenaming(tab.id)}
-              onKeyDown={(event) => onKeyDown(event, tab, index)}
-              title="Double-click or press F2 to rename"
-              className={cn(
-                "flex max-w-52 shrink-0 items-center gap-2 border-t-2 border-r border-r-line pr-1 pl-3 text-body",
-                selected ? "border-t-accent bg-bg text-text" : "border-t-transparent text-muted hover:bg-raised",
-              )}
-            >
-              <StatusDot state={worst} />
-              {renaming === tab.id ? (
-                <input
-                  aria-label="Tab name"
-                  defaultValue={tab.title}
-                  ref={(input) => input?.select()}
-                  onBlur={(event) => {
-                    renameTab(tab.id, event.target.value);
-                    setRenaming(null);
-                  }}
-                  onKeyDown={(event) => {
-                    event.stopPropagation();
-                    if (event.key === "Enter") event.currentTarget.blur();
-                    if (event.key === "Escape") setRenaming(null);
-                  }}
-                  className="h-6 w-28 rounded-control border border-control bg-bg px-1"
-                />
-              ) : (
-                <span className="truncate">{tab.title}</span>
-              )}
-              <IconButton
-                label={`Close ${tab.title}`}
-                tabIndex={-1}
-                className="size-5"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void closeTab(tab.id);
-                }}
+            <ContextActions key={tab.id} items={menuFor(tab, index)} onCloseAutoFocus={onMenuClosed}>
+              <div
+                id={`tab-${tab.id}`}
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                draggable={renaming !== tab.id}
+                onDragStart={() => (dragged.current = tab.id)}
+                onDragEnd={() => (dragged.current = null)}
+                onDragEnter={(event) => event.preventDefault()}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={() => dragged.current && moveTab(dragged.current, index)}
+                onClick={() => activateTab(tab.id)}
+                onDoubleClick={() => setRenaming(tab.id)}
+                onKeyDown={(event) => onKeyDown(event, tab, index)}
+                title="Double-click or press F2 to rename"
+                className={cn(
+                  "flex max-w-52 shrink-0 items-center gap-2 border-t-2 border-r border-r-line pr-1 pl-3 text-body",
+                  selected ? "border-t-accent bg-bg text-text" : "border-t-transparent text-muted hover:bg-raised",
+                )}
               >
-                <X size={12} aria-hidden />
-              </IconButton>
-            </div>
+                <StatusDot state={worst} />
+                {renaming === tab.id ? (
+                  <input
+                    aria-label="Tab name"
+                    defaultValue={tab.title}
+                    ref={selectAll}
+                    onContextMenu={(event) => event.stopPropagation()}
+                    onBlur={(event) => {
+                      renameTab(tab.id, event.target.value);
+                      setRenaming(null);
+                    }}
+                    onKeyDown={(event) => {
+                      event.stopPropagation();
+                      if (event.key === "Enter") event.currentTarget.blur();
+                      if (event.key === "Escape") setRenaming(null);
+                    }}
+                    className="h-6 w-28 rounded-control border border-control bg-bg px-1"
+                  />
+                ) : (
+                  <span className="truncate">{tab.title}</span>
+                )}
+                <IconButton
+                  label={`Close ${tab.title}`}
+                  tabIndex={-1}
+                  className="size-5"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void closeTab(tab.id);
+                  }}
+                >
+                  <X size={12} aria-hidden />
+                </IconButton>
+              </div>
+            </ContextActions>
           );
         })}
       </div>

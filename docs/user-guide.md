@@ -13,6 +13,9 @@ the data is gone.** Make a backup in **Settings → Backup**. It has its own pas
 - Add a host with name, address, port, user and login method. Passwords are optional:
   Enodia asks when it needs one.
 - Groups can contain groups. Deleting a group keeps its hosts.
+- Drag a host to reorder it or to put it in a group. Drop it below the list to take it out of its
+  group. Without a mouse, use *Move up*, *Move down* and the group field in *Edit*.
+- Right-click a host or group for its actions.
 - Search looks at names, addresses and tags.
 - **Import** reads an OpenSSH configuration. You see the hosts first and choose. Nothing in
   the file is run, and options that Enodia does not support are listed.
@@ -31,6 +34,9 @@ disconnected panes: an SSH connection ends when the app closes. To keep work run
 
 - **tmux**: choose *Open with tmux* on the host. tmux must be installed there.
 - **Managed session**: needs [your own server](self-hosting.md), which can read that session.
+
+Right-click a tab or a terminal for its actions. Programs that use the mouse, such as vim or htop,
+get the right click themselves: hold Shift, or right-click the bar above the terminal.
 
 Pasting several lines asks first.
 

@@ -10,7 +10,8 @@ if [ -n "${AUTHORIZED_KEYS:-}" ]; then
   chown tester:tester /home/tester/.ssh/authorized_keys
   chmod 600 /home/tester/.ssh/authorized_keys
 fi
+# Tests stop before logging in on purpose, which sshd would punish as an attack.
 exec /usr/sbin/sshd -D -e -f /dev/null \
   -o PasswordAuthentication=yes -o PermitRootLogin=no -o UsePAM=no \
-  -o MaxStartups=100:30:200 -o MaxSessions=50 \
+  -o MaxStartups=100:30:200 -o MaxSessions=50 -o PerSourcePenalties=no \
   -o "Subsystem=sftp internal-sftp"

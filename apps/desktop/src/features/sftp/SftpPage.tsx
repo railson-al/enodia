@@ -5,7 +5,8 @@ import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/Field";
-import { ActionMenu } from "@/components/ui/Menu";
+import { ActionMenu, ContextActions, type MenuItem } from "@/components/ui/Menu";
+import { Select } from "@/components/ui/Select";
 import { useAction } from "@/components/ui/useAction";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
@@ -25,19 +26,15 @@ export function SftpPage() {
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface px-3">
         <h1 className="text-panel font-medium">Files</h1>
-        <select
-          aria-label="Host"
-          value={host?.id ?? ""}
-          onChange={(event) => useUi.setState({ filesHost: event.target.value || null })}
-          className="h-7 max-w-64 appearance-none rounded-control border border-control bg-bg px-2 text-body"
-        >
-          <option value="">Choose a host…</option>
-          {hosts.map((h) => (
-            <option key={h.id} value={h.id}>
-              {h.name}
-            </option>
-          ))}
-        </select>
+        <div className="w-56">
+          <Select
+            aria-label="Host"
+            value={host?.id ?? ""}
+            onChange={(id) => useUi.setState({ filesHost: id || null })}
+            options={[{ value: "", label: "Choose a host…" }, ...hosts.map((h) => ({ value: h.id, label: h.name }))]}
+            compact
+          />
+        </div>
       </header>
       <div className="min-h-0 flex-1">
         {host ? (
@@ -230,56 +227,57 @@ function Browser({ hostId }: { hostId: string }) {
               {listing.entries.map((entry) => {
                 const Icon = ICONS[entry.kind];
                 const opens = entry.kind === "directory" || entry.kind === "symlink";
+                const items: MenuItem[] = !entry.usable
+                  ? []
+                  : [
+                    ...(opens ? [{ label: "Open", onSelect: () => open(entry) }] : []),
+                    ...(entry.kind === "directory"
+                      ? []
+                      : [{ label: "Download…", onSelect: () => void download([entry.name]) }]),
+                    { label: "Rename", onSelect: () => setNaming({ from: entry.name }) },
+                    { label: "Delete", destructive: true, onSelect: () => void remove([entry.name]) },
+                  ];
                 return (
-                  <tr
-                    key={entry.name}
-                    onDoubleClick={() => open(entry)}
-                    className={cn("h-7 [contain-intrinsic-size:28px] [content-visibility:auto]", selected.has(entry.name) ? "bg-selected" : "hover:bg-raised")}
-                  >
-                    <td className="pl-2">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${entry.name}`}
-                        checked={selected.has(entry.name)}
-                        disabled={!entry.usable}
-                        onChange={() => toggle(entry.name)}
-                        className="size-4 align-middle accent-(--accent-solid)"
-                      />
-                    </td>
-                    <td>
-                      <span className="flex min-w-0 items-center gap-2">
-                        <Icon size={14} className="shrink-0 text-subtle" role="img" aria-label={entry.kind} />
-                        {opens && entry.usable ? (
-                          <button type="button" className="truncate hover:underline" onClick={() => open(entry)}>
-                            {entry.name}
-                          </button>
-                        ) : (
-                          <span className={cn("truncate", !entry.usable && "text-subtle")} title={entry.usable ? undefined : "This name cannot be used here."}>
-                            {entry.name}
-                          </span>
-                        )}
-                        {entry.kind === "symlink" && <span className="text-meta text-subtle">link</span>}
-                      </span>
-                    </td>
-                    <td className="text-muted">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>
-                    <td className="truncate text-muted max-[900px]:hidden">{formatDate(entry.modified)}</td>
-                    <td className="font-mono text-label text-muted max-[900px]:hidden">{formatMode(entry.mode)}</td>
-                    <td>
-                      {entry.usable && (
-                        <ActionMenu
-                          label={`Actions for ${entry.name}`}
-                          items={[
-                            ...(opens ? [{ label: "Open", onSelect: () => open(entry) }] : []),
-                            ...(entry.kind === "directory"
-                              ? []
-                              : [{ label: "Download…", onSelect: () => void download([entry.name]) }]),
-                            { label: "Rename", onSelect: () => setNaming({ from: entry.name }) },
-                            { label: "Delete", destructive: true, onSelect: () => void remove([entry.name]) },
-                          ]}
+                  <ContextActions key={entry.name} items={items}>
+                    <tr
+                      onDoubleClick={() => open(entry)}
+                      className={cn("h-7 [contain-intrinsic-size:28px] [content-visibility:auto]", selected.has(entry.name) ? "bg-selected" : "hover:bg-raised data-[state=open]:bg-raised")}
+                    >
+                      <td className="pl-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${entry.name}`}
+                          checked={selected.has(entry.name)}
+                          disabled={!entry.usable}
+                          onChange={() => toggle(entry.name)}
+                          className="size-4 align-middle accent-(--accent-solid)"
                         />
-                      )}
-                    </td>
-                  </tr>
+                      </td>
+                      <td>
+                        <span className="flex min-w-0 items-center gap-2">
+                          <Icon size={14} className="shrink-0 text-subtle" role="img" aria-label={entry.kind} />
+                          {opens && entry.usable ? (
+                            <button type="button" className="truncate hover:underline" onClick={() => open(entry)}>
+                              {entry.name}
+                            </button>
+                          ) : (
+                            <span className={cn("truncate", !entry.usable && "text-subtle")} title={entry.usable ? undefined : "This name cannot be used here."}>
+                              {entry.name}
+                            </span>
+                          )}
+                          {entry.kind === "symlink" && <span className="text-meta text-subtle">link</span>}
+                        </span>
+                      </td>
+                      <td className="text-muted">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>
+                      <td className="truncate text-muted max-[900px]:hidden">{formatDate(entry.modified)}</td>
+                      <td className="font-mono text-label text-muted max-[900px]:hidden">{formatMode(entry.mode)}</td>
+                      <td>
+                        {entry.usable && (
+                          <ActionMenu label={`Actions for ${entry.name}`} items={items} />
+                        )}
+                      </td>
+                    </tr>
+                  </ContextActions>
                 );
               })}
             </tbody>

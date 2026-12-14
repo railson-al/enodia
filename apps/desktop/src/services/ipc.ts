@@ -34,6 +34,10 @@ export function decodeFrame(buffer: ArrayBuffer): OutputFrame {
 }
 
 export const ipc = {
+  clipboard: {
+    /** Only for an explicit paste action. */
+    read: () => call<string>("clipboard_read"),
+  },
   vault: {
     status: () => call<T.VaultStatus>("vault_status"),
     create: (password: string | null, keychain: boolean) => call<undefined>("vault_create", { password, keychain }),

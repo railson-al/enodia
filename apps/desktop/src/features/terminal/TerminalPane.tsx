@@ -1,17 +1,18 @@
 import { Columns2, Rows2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { statusLabel, StatusDot } from "@/components/shared/StatusDot";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Checkbox, SecretField } from "@/components/ui/Field";
 import { FormBody } from "@/components/ui/Dialog";
+import { ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { useAction } from "@/components/ui/useAction";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
-import { useWorkspace, type Leaf } from "@/stores/workspace";
-import type { Host, SessionSource, SessionState } from "@/types";
+import { activeLeaf, useWorkspace, type Leaf } from "@/stores/workspace";
+import type { Host, SessionSource, SessionState, SplitDirection } from "@/types";
 import { closePane } from "./actions";
-import { controllerFor } from "./controller";
+import { controllerFor, existingController } from "./controller";
 import { HostKeyReview } from "./HostKeyReview";
 
 interface Props {
@@ -62,49 +63,77 @@ export function TerminalPane({ pane, active, visible }: Props) {
   const name = pane.source.type === "local" ? "Local terminal" : host ? `${host.username}@${host.address}` : "Saved host";
   const overlay = error ? { error, message: error.message } : overlayFor(state, Boolean(sessionId) || pending);
 
+  const split = (direction: SplitDirection) => {
+    focusPane(pane.id);
+    splitPane(direction);
+  };
+  const menu = (): MenuItem[] => [
+    { label: "Copy", disabled: !controller.hasSelection(), onSelect: () => void controller.copy() },
+    { label: "Paste", disabled: !controller.writable, onSelect: () => void controller.pasteClipboard() },
+    { label: "Select all", onSelect: () => controller.selectAll() },
+    { label: "Clear", onSelect: () => controller.clear() },
+    { label: "Split right", separated: true, onSelect: () => split("vertical") },
+    { label: "Split down", onSelect: () => split("horizontal") },
+    { label: "Close pane", separated: true, destructive: true, onSelect: () => void closePane(pane.id) },
+  ];
+  // Programs that use the mouse get the right click; Shift asks for the menu.
+  const onContextMenu = (event: MouseEvent) => {
+    if (!controller.capturesMouse || event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   return (
-    <section
-      aria-label={`${name}, ${statusLabel(state)}`}
-      onFocusCapture={() => focusPane(pane.id)}
-      onPointerDown={() => focusPane(pane.id)}
-      className="flex h-full min-h-0 min-w-0 flex-col"
-    >
-      <header className={cn("flex h-7 shrink-0 items-center gap-2 border-b border-line pr-1 pl-2 text-label", active ? "bg-raised" : "bg-surface")}>
-        <StatusDot state={state} />
-        <span className={cn("truncate", active ? "text-text" : "text-muted")}>{name}</span>
-        <span className="text-meta text-subtle">{transportLabel(pane.source, host)}</span>
-        <span className="flex-1" />
-        <IconButton label="Split right" className="size-6" onClick={() => (focusPane(pane.id), splitPane("vertical"))}>
-          <Columns2 size={14} aria-hidden />
-        </IconButton>
-        <IconButton label="Split down" className="size-6" onClick={() => (focusPane(pane.id), splitPane("horizontal"))}>
-          <Rows2 size={14} aria-hidden />
-        </IconButton>
-        <IconButton label="Close pane" className="size-6" onClick={() => void closePane(pane.id)}>
-          <X size={14} aria-hidden />
-        </IconButton>
-      </header>
-      {sessionId && observing && connected && (
-        <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-raised px-3 py-1">
-          <p className="min-w-0 flex-1 text-body text-muted">Another device is typing. You are watching.</p>
-          <Button onClick={() => void run(() => ipc.sessions.takeControl(sessionId))}>Take control</Button>
-        </div>
-      )}
-      <div className="relative min-h-0 flex-1 overflow-hidden bg-bg">
-        <div ref={container} className="absolute inset-0 pt-1 pl-2" />
-        {overlay && (
-          <PaneOverlay
-            overlay={overlay}
-            sessionId={sessionId}
-            pending={pending}
-            onConnect={() => void connect()}
-            reconnect={() => controller.connect()}
-            onClose={() => void closePane(pane.id)}
-          />
+    <ContextActions items={menu} onCloseAutoFocus={focusActivePane}>
+      <section
+        aria-label={`${name}, ${statusLabel(state)}`}
+        onFocusCapture={() => focusPane(pane.id)}
+        onPointerDown={() => focusPane(pane.id)}
+        className="flex h-full min-h-0 min-w-0 flex-col"
+      >
+        <header className={cn("flex h-7 shrink-0 items-center gap-2 border-b border-line pr-1 pl-2 text-label", active ? "bg-raised" : "bg-surface")}>
+          <StatusDot state={state} />
+          <span className={cn("truncate", active ? "text-text" : "text-muted")}>{name}</span>
+          <span className="text-meta text-subtle">{transportLabel(pane.source, host)}</span>
+          <span className="flex-1" />
+          <IconButton label="Split right" className="size-6" onClick={() => split("vertical")}>
+            <Columns2 size={14} aria-hidden />
+          </IconButton>
+          <IconButton label="Split down" className="size-6" onClick={() => split("horizontal")}>
+            <Rows2 size={14} aria-hidden />
+          </IconButton>
+          <IconButton label="Close pane" className="size-6" onClick={() => void closePane(pane.id)}>
+            <X size={14} aria-hidden />
+          </IconButton>
+        </header>
+        {sessionId && observing && connected && (
+          <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-raised px-3 py-1">
+            <p className="min-w-0 flex-1 text-body text-muted">Another device is typing. You are watching.</p>
+            <Button onClick={() => void run(() => ipc.sessions.takeControl(sessionId))}>Take control</Button>
+          </div>
         )}
-      </div>
-    </section>
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-bg">
+          <div ref={container} onContextMenu={onContextMenu} className="absolute inset-0 pt-1 pl-2" />
+          {overlay && (
+            <PaneOverlay
+              overlay={overlay}
+              sessionId={sessionId}
+              pending={pending}
+              onConnect={() => void connect()}
+              reconnect={() => controller.connect()}
+              onClose={() => void closePane(pane.id)}
+            />
+          )}
+        </div>
+      </section>
+    </ContextActions>
   );
+}
+
+/** A split changes the active pane, so the previous focus may be the wrong one. */
+function focusActivePane(event: Event): void {
+  event.preventDefault();
+  existingController(activeLeaf(useWorkspace.getState())?.id)?.focus();
 }
 
 /** Says who can see the session, so a managed one is never mistaken. */
@@ -155,7 +184,11 @@ function PaneOverlay({ overlay, sessionId, pending, onConnect, reconnect, onClos
     sessionId && (error?.code === "credential_required" || error?.code === "authentication_failed");
   if (review || askPassword) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center overflow-auto bg-bg p-4">
+      // Text fields keep the system's own menu.
+      <div
+        onContextMenu={(event) => event.stopPropagation()}
+        className="absolute inset-0 flex items-center justify-center overflow-auto bg-bg p-4"
+      >
         {review ? (
           <HostKeyReview details={review} onTrusted={reconnect} onCancel={onClose} />
         ) : (

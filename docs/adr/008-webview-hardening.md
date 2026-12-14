@@ -8,3 +8,8 @@ Status: accepted.
   throws when `Object.prototype` is frozen and leaves a blank window. The option limits prototype
   pollution after script injection, which the CSP already has to prevent. Revisit when xterm changes.
 - Inline styles are allowed because xterm and React set element styles.
+- The WebView has no clipboard read permission. The terminal's *Paste* action calls the Rust command
+  `clipboard_read`, which returns plain text of at most 4 MiB. The text then takes the same path as
+  a keyboard paste: multi-line confirmation and removal of control characters. Script injected into
+  the WebView could call it too, but that script could already type into open sessions. `arboard`
+  (MIT or Apache-2.0) does the reading, without its image support.

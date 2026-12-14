@@ -205,6 +205,9 @@ impl Pump {
             loop {
                 let message = tokio::select! {
                     input = inputs.recv() => match input {
+                        // A request for control can overtake input that still waits here.
+                        // What was typed while watching must never run.
+                        Some(TransportInput::Data(_)) if !*self.controls.borrow() => continue,
                         Some(TransportInput::Data(data)) => Message::Binary(data),
                         Some(TransportInput::Resize { cols, rows }) => {
                             control(&ManagedControl::Resize { cols, rows })

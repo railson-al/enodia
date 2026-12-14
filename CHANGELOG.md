@@ -9,7 +9,8 @@ First version.
 
 - SSH and local terminals with tabs, split panes and layouts that survive a restart.
 - Encrypted vault, Ed25519 key generation, key import, encrypted backup.
-- Hosts with nested groups and tags, import from OpenSSH configuration.
+- Hosts with nested groups and tags, import from OpenSSH configuration, drag and drop.
+- Right-click menus for hosts, files, identities, snippets, tabs and terminals.
 - SFTP, snippets, command palette, custom shortcuts, light and dark themes.
 - tmux sessions.
 - Optional server: encrypted sync, SSH relay and managed sessions.

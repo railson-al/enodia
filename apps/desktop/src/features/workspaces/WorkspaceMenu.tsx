@@ -1,17 +1,17 @@
-import { LayoutPanelLeft } from "lucide-react";
+import { ChevronRight, LayoutPanelLeft } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useState } from "react";
 import { IconButton } from "@/components/ui/Button";
+import { cn } from "@/components/ui/cn";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/Field";
+import { MENU_CONTENT, MENU_ITEM, MENU_SEPARATOR } from "@/components/ui/menuStyles";
 import { useAction } from "@/components/ui/useAction";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
 import { describeLayout, useWorkspace } from "@/stores/workspace";
 import type { WorkspaceLayout } from "@/types";
-
-const ITEM = "flex h-7 items-center rounded-control px-2 text-body outline-none data-disabled:opacity-40 data-highlighted:bg-selected";
 
 /** Opens the tabs disconnected; the user decides what to connect. */
 export function openWorkspace(layout: WorkspaceLayout): void {
@@ -38,20 +38,23 @@ export function WorkspaceMenu() {
           </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" className="z-50 max-h-80 min-w-52 overflow-y-auto rounded-menu border border-line bg-raised p-1 shadow-lg">
-            <DropdownMenu.Item className={ITEM} disabled={empty} onSelect={() => setSaving(true)}>
+          <DropdownMenu.Content align="end" className={cn(MENU_CONTENT, "max-h-80 min-w-52 overflow-y-auto")}>
+            <DropdownMenu.Item className={MENU_ITEM} disabled={empty} onSelect={() => setSaving(true)}>
               Save open tabs as workspace…
             </DropdownMenu.Item>
-            {workspaces.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}
+            {workspaces.length > 0 && <DropdownMenu.Separator className={MENU_SEPARATOR} />}
             {workspaces.map((layout) => (
               <DropdownMenu.Sub key={layout.id}>
-                <DropdownMenu.SubTrigger className={ITEM}>{layout.name}</DropdownMenu.SubTrigger>
+                <DropdownMenu.SubTrigger className={cn(MENU_ITEM, "justify-between data-[state=open]:bg-selected")}>
+                  {layout.name}
+                  <ChevronRight size={14} className="text-muted" aria-hidden />
+                </DropdownMenu.SubTrigger>
                 <DropdownMenu.Portal>
-                  <DropdownMenu.SubContent className="z-50 min-w-32 rounded-menu border border-line bg-raised p-1 shadow-lg">
-                    <DropdownMenu.Item className={ITEM} onSelect={() => openWorkspace(layout)}>
+                  <DropdownMenu.SubContent className={cn(MENU_CONTENT, "min-w-40")}>
+                    <DropdownMenu.Item className={MENU_ITEM} onSelect={() => openWorkspace(layout)}>
                       Open
                     </DropdownMenu.Item>
-                    <DropdownMenu.Item className={`${ITEM} text-danger`} onSelect={() => void remove(layout)}>
+                    <DropdownMenu.Item className={cn(MENU_ITEM, "text-danger")} onSelect={() => void remove(layout)}>
                       Delete
                     </DropdownMenu.Item>
                   </DropdownMenu.SubContent>

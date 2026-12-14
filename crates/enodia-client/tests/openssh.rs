@@ -164,17 +164,18 @@ async fn key_login_resize_unicode_interrupt_and_burst() {
 
     // 8 MB through a 2 MiB buffer: backpressure must keep every byte.
     let text = run(&client, id, "seq -w 1 1000000; echo fi''n", "fin\r\n").await;
-    // Bash prints `ESC[?2004l CR` right before the first line, so CR splits too.
-    let numbers: Vec<u32> = text
-        .split(['\r', '\n'])
-        .filter(|l| l.len() == 7)
-        .filter_map(|l| l.parse().ok())
-        .collect();
-    let missing = (1..=1_000_000)
-        .zip(&numbers)
-        .find(|(want, got)| want != *got);
-    assert_eq!(missing, None);
-    assert_eq!(numbers.len(), 1_000_000);
+    let expected: String = (1..=1_000_000).map(|n| format!("{n:07}\r\n")).collect();
+    // The shell decides what it prints right before the first line.
+    let start = text.find("0000001").unwrap_or_default();
+    let same = text[start..]
+        .bytes()
+        .zip(expected.bytes())
+        .take_while(|(got, want)| got == want)
+        .count();
+    let around = String::from_utf8_lossy(
+        &text.as_bytes()[(start + same).saturating_sub(200)..(start + same + 40).min(text.len())],
+    );
+    assert_eq!(same, expected.len(), "differs after {around:?}");
 }
 
 #[tokio::test]
