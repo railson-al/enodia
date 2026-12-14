@@ -26,8 +26,6 @@ rustc-ice-*.txt
 # Frontend
 node_modules/
 dist/
-test-results/
-playwright-report/
 apps/desktop/src-tauri/gen/
 
 # Local data and secrets

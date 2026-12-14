@@ -1,2 +1,51 @@
-# enodia
-A Modern Rust Client for Managing SSH Hosts.
+# Enodia
+
+A desktop SSH client built with Rust. Terminals, files and snippets, with your hosts and keys
+in an encrypted vault. It needs no account and no server, and it has no telemetry.
+
+![Two SSH sessions side by side](docs/images/terminals.png)
+
+> **Preview.** No release has been published and the cryptography has not been reviewed
+> independently. See [known limits](#known-limits).
+
+## What it does
+
+- SSH with passwords or keys, and local terminals, in tabs and split panes.
+- Shows the host's fingerprint before it sends any login, and stops if the key changes.
+- File browser over SFTP, snippets, a command palette and import from `~/.ssh/config`.
+- tmux sessions that keep running on the host.
+- CPU, memory and disk of Linux hosts, with nothing installed on them.
+- Optional sync between your computers: [directly](docs/direct-sync.md) or through
+  [your own server](docs/self-hosting.md). Both carry only encrypted changes.
+
+## Build it
+
+You need Rust 1.95 or later, Node 24 and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```sh
+corepack enable
+pnpm install
+pnpm --dir apps/desktop tauri build
+```
+
+The installers are in `target/release/bundle`. Then read the [user guide](docs/user-guide.md).
+
+## Known limits
+
+- Tested on Linux only. macOS and Windows have builds in CI that have not run yet, and
+  nothing is signed.
+- Idle memory is above our goal: see the [benchmarks](docs/benchmarks/README.md).
+- No port forwarding, jump hosts, SSH agent or transfer of whole folders.
+- Monitoring works with Linux hosts only.
+- Managed sessions are readable by the server that runs them. They are off by default.
+- If the app is killed during an upload, a `.enodia-*.part` file can stay on the host.
+
+[What was tested and how](docs/traceability.md) lists every requirement.
+
+## More
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Threat model](docs/threat-model.md) ·
+[Decisions](docs/adr) · [Changes](CHANGELOG.md)
+
+Licensed under [AGPL-3.0](LICENSE).

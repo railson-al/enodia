@@ -22,6 +22,10 @@
     "targets": "all",
     "category": "DeveloperTool",
     "shortDescription": "A modern, open-source SSH client built with Rust",
+    "longDescription": "SSH terminals, files and snippets with an encrypted vault. Works offline. Optional encrypted sync between your own devices, directly or through your own server.",
+    "publisher": "Enodia contributors",
+    "homepage": "https://github.com/railson-al/enodia",
+    "license": "AGPL-3.0-only",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }
