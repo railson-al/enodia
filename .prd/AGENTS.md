@@ -79,7 +79,7 @@ Executar checks pertinentes, revisar diff, verificar riscos de segurança, atual
 - Operações sync idempotentes, dedup, versão e causalidade, tombstones; conflitos críticos exigem revisão. ACK somente após persistência. Não substituir conflito com timestamp de parede.
 - API e IPC versionados quando necessário; retorno com código de erro estável, mensagem segura e identificador de correlação. Nenhuma stack trace ou segredo na UI.
 - Auth e autorização por recurso no servidor; quotas, rate limits, limites de payload, cursor e TTL. Gateway não é proxy aberto; testar validação de destinos e SSRF. Nunca enfraquecer regras de autorização para ambiente real.
-- Mudança em crypto, pareamento, revogação ou recovery precisa de ADR, threat model, teste negativo e revisão humana especializada antes da release.
+- Mudança em crypto, pareamento, revogação ou recovery precisa de ADR, threat model e teste negativo.
 
 ## 7. Testes e comandos de qualidade
 

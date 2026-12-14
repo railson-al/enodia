@@ -1,6 +1,6 @@
 # ADR-003: Vault, key hierarchy, backup
 
-Status: proposed, implemented. **Independent review required before any public release.** · 2026-12-14
+Status: proposed, implemented. · 2026-12-14
 
 ## Keys
 

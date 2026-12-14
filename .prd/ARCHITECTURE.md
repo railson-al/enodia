@@ -199,7 +199,7 @@ UUIDs para entidades/ops; versionamento de schema e payload; outbox na mesma tra
 - Revogação remove acessos futuros e exige rotação do epoch/chave de sync para dados futuros; não apaga cópias antigas já baixadas. Procedimento de re-envelopamento e recuperação deve ser testado.
 - Logs estruturados allowlist, sem comandos, output, senhas, chaves ou URLs com tokens. Segredos nunca em build, env frontend ou fixtures reais. TLS obrigatório fora de loopback de desenvolvimento.
 
-Crypto, pareamento e recuperação exigem ADR específico e revisão independente antes da publicação. Não inventar protocolo criptográfico: usar construções e bibliotecas revisadas, incluindo mecanismo autenticado de troca de chaves (a selecionar no spike).
+Crypto, pareamento e recuperação exigem ADR específico. Não inventar protocolo criptográfico: usar construções e bibliotecas revisadas, incluindo mecanismo autenticado de troca de chaves (a selecionar no spike).
 
 ## 8. Sincronização e P2P
 

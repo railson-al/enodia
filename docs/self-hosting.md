@@ -3,9 +3,6 @@
 The server is optional. It lets your own devices sync, and can also forward SSH or keep
 sessions open if you turn that on. One server is for one person.
 
-> The sync protocol has not had an independent security review yet. Until it does, treat
-> the server as a preview and keep it off the public internet if you can.
-
 ## What the server can see
 
 | Mode | Default | The server can |

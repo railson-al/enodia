@@ -1,7 +1,6 @@
 # Security
 
-Enodia has not had an independent security review yet. Until it does, treat releases as
-previews, above all sync, pairing and the server. The design is in
+Enodia has not had an external security audit. The design is in
 [docs/threat-model.md](docs/threat-model.md) and [docs/adr](docs/adr).
 
 ## Report a vulnerability

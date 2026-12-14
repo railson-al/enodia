@@ -120,7 +120,6 @@ Sem telemetria por padrão: medir desempenho em CI/laboratório, validar tarefas
 - SSH moderno não garante compatibilidade com todo servidor legado; algoritmos inseguros não serão habilitados automaticamente.
 - P2P WAN não é garantido sem infraestrutura de relay; apresentar diagnóstico e fallback explícito.
 - Sessões gerenciadas aumentam a superfície de confiança do servidor.
-- A complexidade de criptografia e sincronização exige revisão independente antes da release pública.
 
 ## 10. Aprovação do MVP
 

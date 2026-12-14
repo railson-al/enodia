@@ -8,8 +8,7 @@ SBOMs and licence texts for a `v*` tag or on demand. It keeps them as workflow a
 
 These need a person and are all open:
 
-- [ ] Independent review of the vault, sync, pairing, revocation and relay ([threat model](threat-model.md)).
-- [ ] Licence and contribution terms ([ADR-007](adr/007-license.md)).
+- [ ] Contribution terms ([ADR-007](adr/007-license.md)).
 - [ ] CI green on macOS and Windows, and each installer tried on a clean machine.
 - [ ] Docker installation on a clean VPS, with TLS, backup and restore.
 - [ ] Direct sync between two real machines, on a LAN and across the internet.

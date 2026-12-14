@@ -25,7 +25,8 @@ Ubuntu 26.04.1 LTS, Linux 7.0.0-48-generic, 13th Gen Intel(R) Core(TM) i7-1355U,
 - **Idle memory: not met**, about 225 MB against a goal of 150 MB. Some 145 MB are program
   files: WebKitGTK, its JavaScript engine and LLVM for software drawing, which a Tauri app
   loads here, and about 20 MB of our own. The other 80 MB are the heaps of three processes.
-  Saving memory in our code alone would not reach the goal. A maintainer has to accept
+  An empty GTK window with one WebKitGTK view, opened from Python, takes 167 MB under the same
+  conditions, so saving memory in our code alone would not reach the goal. A maintainer has to accept
   another goal for Linux or choose another UI technology.
 - **Latency: met**, counted until the echo is ready to draw. The goal is about latency we add,
   and after that point the key only waits for the next frame of the display, up to 16.7 ms at

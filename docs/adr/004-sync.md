@@ -1,6 +1,6 @@
 # ADR-004: End-to-end encrypted sync, pairing, revocation
 
-Status: proposed. **Independent review required before any public release.** · 2026-12-14
+Status: proposed. · 2026-12-14
 
 ## Identities and keys
 

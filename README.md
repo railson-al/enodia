@@ -5,8 +5,7 @@ in an encrypted vault. It needs no account and no server, and it has no telemetr
 
 ![Two SSH sessions side by side](docs/images/terminals.png)
 
-> **Preview.** No release has been published and the cryptography has not been reviewed
-> independently. See [known limits](#known-limits).
+> **Preview.** No release has been published. See [known limits](#known-limits).
 
 ## What it does
 

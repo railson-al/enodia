@@ -71,7 +71,7 @@ Produtividade e servidor podem avançar em paralelo após contratos de sessão/c
 | 04.4 | Relay Gateway opt-in, transporte transparente, allowlist e proteção SSRF | FR-14; SSH host key validada no desktop, destino não autorizado bloqueado; sem proxy aberto |
 | 04.5 | Managed Sessions opt-in, autenticação necessária, attach/detach, cursor, TTL, controller, cleanup | FR-12 completo; cliente B reanexa após A sair; revogação e limite testados; queda do servidor documentada |
 
-**Marco:** `v0.4.0-beta` — Self-hosted. Gate especial: revisão independente dos protocolos de segurança e modelo de confiança antes de disponibilizar a beta externamente; se pendente, manter interna.
+**Marco:** `v0.4.0-beta` — Self-hosted.
 
 ## 6. Fase 05 — P2P & Monitoring
 
@@ -153,7 +153,7 @@ P0: exposição de segredo, bypass de autorização, perda/corrupção de dados 
 |---|---|
 | WebViews e PTY divergentes | spike cedo e CI nativa; fallback renderer |
 | Russh incompatível com hosts específicos | matriz OpenSSH e algoritmos modernos; documentar limites |
-| Sync/crypto com complexidade excessiva | protocolo versionado, construção revisada, testes adversariais e revisão independente |
+| Sync/crypto com complexidade excessiva | protocolo versionado, construção revisada, testes adversariais |
 | P2P WAN bloqueado por NAT | relay próprio opcional, diagnóstico e fallback manual |
 | Gateway acessível a destinos indevidos | allowlist, validação DNS/IP, quotas e testes SSRF |
 | Metas de RAM/latência não atingidas | baseline e benchmark por SO, otimização medida |

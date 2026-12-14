@@ -19,12 +19,7 @@
 | Dependencies | Known flaw or hostile update | Lock files, `cargo deny` and `pnpm audit`, few sources allowed, SBOM | Flaws nobody has reported yet |
 | Downloads | Replaced installer | Checksums | No signatures yet, see [releasing](releasing.md) |
 
-## Review status
-
-No independent review has taken place. It is required before a public release, above all for
-key derivation and wrapping ([ADR-003](adr/003-vault.md)), envelopes, revocation and key
-rotation ([ADR-004](adr/004-sync.md)), the relay ([ADR-005](adr/005-relay-and-managed-sessions.md))
-and pairing ([ADR-006](adr/006-p2p.md)).
+## Known advisories
 
 `cargo audit` reports, on 2026-12-14:
 

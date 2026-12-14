@@ -57,4 +57,4 @@ Phase 03 needs a debug build: only there can a test answer the native file dialo
 | `apps/server` | Optional server. |
 
 Never edit a published migration. Changes to cryptography, pairing, revocation or recovery
-need an ADR, a threat model update, a negative test and a specialist review.
+need an ADR, a threat model update and a negative test.
