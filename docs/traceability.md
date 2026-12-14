@@ -25,7 +25,7 @@ through WebDriver (`tests/native`). "OpenSSH" means tests against a disposable O
 | FR-18 Command palette | `productivity.test.tsx`, `keybindings.test.ts`, native 03 | |
 | NFR-01 No plain secrets | Tests search the database and server files for known secrets | |
 | NFR-02 Independence | No default server, relay, DNS fallback or telemetry | |
-| NFR-03 Startup and memory | [Benchmarks](benchmarks/README.md): startup met, **memory not met** | macOS, Windows |
+| NFR-03 Startup and memory | [Benchmarks](benchmarks/README.md): met on Linux, with the memory goal changed from 150 to 250 MB | macOS, Windows |
 | NFR-04 Latency, 20 sessions | [Benchmarks](benchmarks/README.md) | Real display, macOS, Windows |
 | NFR-05 Distribution | Linux deb, rpm and AppImage built; native 02 with the unpacked AppImage; checksums and SBOM scripted | macOS, Windows, signatures, clean machines |
 | NFR-06 Accessibility | Keyboard tests, `eslint-plugin-jsx-a11y` | Test with a screen reader |

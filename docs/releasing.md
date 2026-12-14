@@ -6,15 +6,20 @@ SBOMs and licence texts for a `v*` tag or on demand. It keeps them as workflow a
 
 ## Before the first public release
 
-These need a person and are all open:
+Linux comes first. These need a person and are all open:
 
-- [ ] Contribution terms ([ADR-007](adr/007-license.md)).
-- [ ] CI green on macOS and Windows, and each installer tried on a clean machine.
+- [ ] Packages installed and used on a real Linux desktop.
 - [ ] Docker installation on a clean VPS, with TLS, backup and restore.
 - [ ] Direct sync between two real machines, on a LAN and across the internet.
-- [ ] Signing accounts for macOS and Windows.
 - [ ] Private vulnerability reports turned on in the GitHub repository.
-- [ ] Decision on the memory goal ([benchmarks](benchmarks/README.md)).
+
+Before macOS and Windows:
+
+- [ ] CI green there, and each installer tried on a clean machine.
+- [ ] Memory measured and a goal set.
+- [ ] Signing accounts.
+
+Before accepting outside contributions: choose DCO or CLA ([ADR-007](adr/007-license.md)).
 
 ## Every release
 

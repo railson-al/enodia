@@ -136,7 +136,7 @@ with App(home) as app:
     time.sleep(10)
     idle = memory(app)
     parts = ", ".join(f"{name} {size:.0f}" for name, size in sorted(idle.items(), key=lambda i: -i[1]))
-    show("Idle memory, all processes (PSS)", f"{sum(idle.values()):.0f} MB ({parts})", "< 150 MB")
+    show("Idle memory, all processes (PSS)", f"{sum(idle.values()):.0f} MB ({parts})", "< 250 MB")
     show("Idle, without files of the system libraries", f"{own_memory(app):.0f} MB")
     open_terminal(app)
     wait_text(app, "$")

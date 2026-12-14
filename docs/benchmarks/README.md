@@ -10,7 +10,7 @@ Ubuntu 26.04.1 LTS, Linux 7.0.0-48-generic, 13th Gen Intel(R) Core(TM) i7-1355U,
 |---|---|---|
 | Startup to usable window, median of 10 | 1.00 s | < 2 s |
 | Startup, slowest | 1.15 s |  |
-| Idle memory, all processes (PSS) | 225 MB (WebKitWebProces 118, enodia 89, WebKitNetworkPr 18) | < 150 MB |
+| Idle memory, all processes (PSS) | 225 MB (WebKitWebProces 118, enodia 89, WebKitNetworkPr 18) | < 250 MB |
 | Idle, without files of the system libraries | 79 MB |  |
 | One session, key to echo ready to draw, p50 / p95 / max | 1 / 2 / 6 ms | p95 < 16 ms |
 | One session, key to echo drawn, p50 / p95 / max | 9 / 17 / 18 ms |  |
@@ -22,12 +22,10 @@ Ubuntu 26.04.1 LTS, Linux 7.0.0-48-generic, 13th Gen Intel(R) Core(TM) i7-1355U,
 ## What they mean
 
 - **Startup: met.**
-- **Idle memory: not met**, about 225 MB against a goal of 150 MB. Some 145 MB are program
-  files: WebKitGTK, its JavaScript engine and LLVM for software drawing, which a Tauri app
-  loads here, and about 20 MB of our own. The other 80 MB are the heaps of three processes.
-  An empty GTK window with one WebKitGTK view, opened from Python, takes 167 MB under the same
-  conditions, so saving memory in our code alone would not reach the goal. A maintainer has to accept
-  another goal for Linux or choose another UI technology.
+- **Idle memory: met**, about 225 MB. The first goal was 150 MB. After this measurement the
+  maintainer set 250 MB for Linux, because an empty GTK window with one WebKitGTK view, opened
+  from Python, already takes 167 MB under the same conditions. Goals for macOS and Windows
+  follow once they are measured.
 - **Latency: met**, counted until the echo is ready to draw. The goal is about latency we add,
   and after that point the key only waits for the next frame of the display, up to 16.7 ms at
   60 Hz. The *drawn* rows include that wait and are above 16 ms at p95.

@@ -255,7 +255,7 @@ Imagem OCI multi-stage, usuário não root, root filesystem read-only quando pos
 
 Unit: domínio, state machines, merge, parsing, erros. Integração: OpenSSH descartável em Docker, SFTP, SQLite, dois dispositivos, server relay, tmux, revogação, backup. Propriedades: convergência/idempotência, parser, envelopes inválidos; fuzz de fronteiras quando viável. Frontend: Vitest e Playwright para UI mockada; smoke nativo Tauri por SO, sem supor que browser tests validam IPC real. Testar resize/Unicode/ANSI, burst de output, cancelamento e memória, Windows ConPTY/macOS/Linux PTY.
 
-Metas de PRD: <2s startup, <150MB RAM ociosa (árvore de processos), p95 <16ms overhead terminal no laboratório, >=20 sessões. Registrar hardware, SO, build release, método, p50/p95 e limites; não publicar como medidos sem evidência. CI GitHub Actions: fmt, clippy, tests, TS lint/typecheck, audit/deny, build e smoke matrix. Releases com SBOM, checksum, assinatura e notarização quando aplicável; credenciais de assinatura em secrets CI; atualizações opcionais e verificadas criptograficamente.
+Metas de PRD: <2s startup, <250MB RAM ociosa no Linux (árvore de processos; demais SO a definir), p95 <16ms overhead terminal no laboratório, >=20 sessões. Registrar hardware, SO, build release, método, p50/p95 e limites; não publicar como medidos sem evidência. CI GitHub Actions: fmt, clippy, tests, TS lint/typecheck, audit/deny, build e smoke matrix. Releases com SBOM, checksum, assinatura e notarização quando aplicável; credenciais de assinatura em secrets CI; atualizações opcionais e verificadas criptograficamente.
 
 ## 11. ADRs e decisões em aberto
 

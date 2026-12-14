@@ -94,7 +94,7 @@ Estados obrigatórios: vazio, carregando, erro, desconectado, offline, bloqueado
 |---|---|
 | NFR-01 | Sem credenciais persistidas em texto puro, sem segredos nos logs ou no estado global React. |
 | NFR-02 | Sem dependência obrigatória de serviços externos proprietários; nenhuma telemetria por padrão. |
-| NFR-03 | Meta inicial: abertura < 2 s até interface utilizável; RAM ociosa < 150 MB considerando processos filhos; medir por SO/hardware de referência. |
+| NFR-03 | Meta inicial: abertura < 2 s até interface utilizável; RAM ociosa < 250 MB no Linux (WebKitGTK; macOS e Windows a definir após medição) considerando processos filhos; medir por SO/hardware de referência. |
 | NFR-04 | Meta inicial: latência adicional de entrada/saída p95 < 16 ms em benchmark local controlado, excluindo latência de rede; 20 sessões simultâneas com buffers limitados e sem travar interface. |
 | NFR-05 | Builds, smoke tests e instaladores para macOS, Windows e Linux em arquiteturas publicadas; assinaturas e instruções de verificação. |
 | NFR-06 | Acessibilidade: navegação por teclado, foco visível, contraste WCAG 2.2 AA como alvo e rótulos de leitores de tela fora do emulador; validar limitações do terminal. |

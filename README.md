@@ -34,7 +34,7 @@ The installers are in `target/release/bundle`. Then read the [user guide](docs/u
 
 - Tested on Linux only. macOS and Windows have builds in CI that have not run yet, and
   nothing is signed.
-- Idle memory is above our goal: see the [benchmarks](docs/benchmarks/README.md).
+- It uses about 225 MB of memory when idle on Linux: see the [benchmarks](docs/benchmarks/README.md).
 - No port forwarding, jump hosts, SSH agent or transfer of whole folders.
 - Monitoring works with Linux hosts only.
 - Managed sessions are readable by the server that runs them. They are off by default.
