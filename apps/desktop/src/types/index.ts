@@ -45,6 +45,9 @@ export interface HostDraft {
   tags: string[];
   notes: string;
   session_mode: SessionMode;
+  /** Names from `features/hosts/hostIcons.ts`; unknown ones show the default. */
+  icon: string | null;
+  color: string | null;
 }
 
 export interface Host extends HostDraft {

@@ -27,7 +27,7 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
   const [draft, setDraft] = useState<HostDraft>(
     host ?? {
       id: null, name: "", address: "", port: 22, username: "", identity_id: null,
-      group_id: groupId, tags: [], notes: "", session_mode: "direct",
+      group_id: groupId, tags: [], notes: "", session_mode: "direct", icon: null, color: null,
     },
   );
   const [port, setPort] = useState(String(draft.port));

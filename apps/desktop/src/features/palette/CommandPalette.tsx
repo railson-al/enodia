@@ -1,5 +1,5 @@
 import { Command } from "cmdk";
-import { Code, CornerDownLeft, LayoutPanelLeft, Server, Settings, Zap, type LucideIcon } from "lucide-react";
+import { Code, CornerDownLeft, LayoutPanelLeft, Settings, Zap, type LucideIcon } from "lucide-react";
 import { Dialog as Radix } from "radix-ui";
 import { useRef, type ReactNode } from "react";
 import { BINDINGS, bindingFor, prettyKeys, type Action } from "@/app/keybindings";
@@ -8,6 +8,7 @@ import { cn } from "@/components/ui/cn";
 import { keepOpenOnTitleBar, OVERLAY } from "@/components/ui/overlay";
 import { returnFocus } from "@/components/ui/returnFocus";
 import { insertSnippet } from "@/features/snippets/actions";
+import { hostColor, hostIcon } from "@/features/hosts/hostIcons";
 import { openWorkspace } from "@/features/workspaces/WorkspaceMenu";
 import { toError } from "@/services/ipc";
 import { notify } from "@/stores/dialogs";
@@ -69,7 +70,8 @@ export function CommandPalette() {
                     <Item
                       key={host.id}
                       id={`host ${host.id}`}
-                      icon={Server}
+                      icon={hostIcon(host.icon)}
+                      color={hostColor(host.color)}
                       label={host.name}
                       detail={`${host.username}@${host.address}`}
                       keywords={[host.address, host.username, ...host.tags]}
@@ -141,13 +143,14 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
 interface ItemProps {
   id: string;
   icon: LucideIcon;
+  color?: string;
   label: string;
   detail?: string;
   keywords?: string[];
   onSelect: () => void;
 }
 
-function Item({ id, icon: Icon, label, detail, keywords = [], onSelect }: ItemProps) {
+function Item({ id, icon: Icon, color, label, detail, keywords = [], onSelect }: ItemProps) {
   return (
     <Command.Item
       value={id}
@@ -155,7 +158,7 @@ function Item({ id, icon: Icon, label, detail, keywords = [], onSelect }: ItemPr
       onSelect={onSelect}
       className="group flex h-8 items-center gap-2 rounded-control px-2 text-body data-[selected=true]:bg-selected"
     >
-      <Icon size={14} className="shrink-0 text-subtle" aria-hidden />
+      <Icon size={14} style={{ color }} className="shrink-0 text-subtle" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail && <span className="max-w-56 truncate text-label text-muted">{detail}</span>}
       <CornerDownLeft size={12} className="invisible text-subtle group-data-[selected=true]:visible" aria-hidden />

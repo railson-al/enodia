@@ -106,7 +106,7 @@ Janela desktop de referência 1280×800; mínima proposta 800×500, a validar. E
 | IconButton | 28–32px de área clicável, tooltip e aria-label; alvos maiores quando necessário |
 | Input / Select | 32px, label persistente, erro abaixo; não depender de placeholder |
 | Menu / lista suspensa | aparência única (`menuStyles.ts`) para menu de ações, menu de contexto e Select; linha com menu de ações abre os mesmos itens no clique direito; não usar `<select>` nativo |
-| HostRow | 28–32px, indentação de árvore, ícone/status, nome truncado, ações no hover/foco |
+| HostRow | 28–32px, indentação de árvore, ícone e cor escolhidos pelo usuário (`hostIcons.ts`, tokens `--host-*`), nome truncado, ações no hover/foco |
 | Tab | nome, estado, close; seleção com cor + borda; drag com alternativa por teclado |
 | SplitPane | divider 1px, hit area maior; teclado para resize e troca de foco |
 | CommandPalette | modal ~560px, busca fuzzy, categorias, atalho, lista virtual se necessário |

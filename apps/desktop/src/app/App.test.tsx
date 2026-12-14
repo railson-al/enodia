@@ -21,7 +21,7 @@ afterEach(cleanup);
 
 const HOST: Host = {
   id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
-  group_id: null, tags: [], notes: "", session_mode: "direct", sort_order: 0,
+  group_id: null, tags: [], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0,
 };
 
 test("first run requires a matching master password without a key store", async () => {
@@ -83,9 +83,22 @@ test("right click on a host opens its actions", async () => {
   await userEvent.pointer({ keys: "[MouseRight]", target: row });
   const menu = await screen.findByRole("menu");
   const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-  expect(labels).toEqual(["Connect", "Browse files", "Edit", "Duplicate", "Move up", "Move down", "Delete"]);
+  expect(labels).toEqual(["Connect", "Browse files", "Edit", "Change icon…", "Duplicate", "Move up", "Move down", "Delete"]);
   await userEvent.click(within(menu).getByRole("menuitem", { name: "Edit" }));
   expect(await screen.findByRole("dialog", { name: "Edit host" })).toBeTruthy();
+});
+
+test("a host gets its own icon and color", async () => {
+  const calls = mockBackend({ host_list: [HOST] });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Production" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Change icon…" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Icon for Production" }));
+  expect(dialog.getByRole("radio", { name: "Server" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(dialog.getByRole("radio", { name: "Database" }));
+  await userEvent.click(dialog.getByRole("radio", { name: "Red" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+  expect(calls).toHaveBeenCalledWith("host_save", { host: { ...HOST, icon: "database", color: "red" } });
 });
 
 test("a host is dragged into a group", async () => {

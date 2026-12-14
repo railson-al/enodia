@@ -14,7 +14,7 @@ import { formatUptime } from "./MonitorView";
 
 const HOST = {
   id: "h1", name: "db", address: "db.example.com", port: 22, username: "root", identity_id: null, group_id: null,
-  tags: [], notes: "", sort_order: 0, session_mode: "direct" as const,
+  tags: [], notes: "", sort_order: 0, session_mode: "direct" as const, icon: null, color: null,
 };
 const METRICS: HostMetrics = {
   taken_at: 1, ssh_rtt_ms: 4.2, cpu_percent: null, memory: { used: 1024, total: 4096, percent: 25 },

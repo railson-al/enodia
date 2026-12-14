@@ -15,7 +15,7 @@ the data is gone.** Make a backup in **Settings → Backup**. It has its own pas
 - Groups can contain groups. Deleting a group keeps its hosts.
 - Drag a host to reorder it or to put it in a group. Drop it below the list to take it out of its
   group. Without a mouse, use *Move up*, *Move down* and the group field in *Edit*.
-- Right-click a host or group for its actions.
+- Right-click a host or group for its actions. *Change icon…* gives a host its own icon and color.
 - Search looks at names, addresses and tags.
 - **Import** reads an OpenSSH configuration. You see the hosts first and choose. Nothing in
   the file is run, and options that Enodia does not support are listed.

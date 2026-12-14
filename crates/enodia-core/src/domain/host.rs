@@ -39,6 +39,12 @@ pub struct Host {
     pub sort_order: i64,
     #[serde(default)]
     pub session_mode: SessionMode,
+    /// Names from the app's icon and color sets. An app that does not know a
+    /// name shows the default, so a newer device can add more.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 /// Unvalidated input for creating or updating a host.
@@ -58,6 +64,12 @@ pub struct HostDraft {
     pub notes: String,
     #[serde(default)]
     pub session_mode: SessionMode,
+    /// Names from the app's icon and color sets. An app that does not know a
+    /// name shows the default, so a newer device can add more.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
 }
 
 impl HostDraft {
@@ -90,6 +102,8 @@ impl HostDraft {
             notes: self.notes,
             sort_order,
             session_mode: self.session_mode,
+            icon: validate_symbol(self.icon)?,
+            color: validate_symbol(self.color)?,
         })
     }
 }
@@ -147,6 +161,22 @@ pub fn validate_address(value: &str) -> Result<String> {
     }
 }
 
+/// A short lowercase name such as `hard-drive`; empty means the default.
+fn validate_symbol(name: Option<String>) -> Result<Option<String>> {
+    let Some(name) = name.filter(|name| !name.is_empty()) else {
+        return Ok(None);
+    };
+    let valid = name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if valid {
+        Ok(Some(name))
+    } else {
+        Err(Error::invalid("Choose a valid icon and color."))
+    }
+}
+
 /// Trims, drops blanks and de-duplicates case-insensitively, keeping order.
 pub fn normalize_tags(tags: Vec<String>) -> Result<Vec<String>> {
     let mut out: Vec<String> = Vec::new();
@@ -197,6 +227,26 @@ mod tests {
             assert!(validate_address(bad).is_err(), "{bad}");
         }
         assert_eq!(validate_address("[::1]").unwrap(), "::1");
+    }
+
+    #[test]
+    fn symbols_are_short_names() {
+        let check = |name: &str| validate_symbol(Some(name.into()));
+        assert_eq!(check("hard-drive").unwrap().as_deref(), Some("hard-drive"));
+        assert_eq!(check("").unwrap(), None);
+        for bad in ["Hard", "a b", "url(x)", "<svg>", &"a".repeat(33)] {
+            assert!(check(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn hosts_saved_before_icons_still_load() {
+        let host: Host = serde_json::from_value(serde_json::json!({
+            "id": Uuid::nil(), "name": "a", "address": "a", "port": 22, "username": "u",
+            "identity_id": null, "group_id": null,
+        }))
+        .unwrap();
+        assert_eq!((host.icon, host.color), (None, None));
     }
 
     #[test]

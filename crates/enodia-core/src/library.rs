@@ -148,6 +148,8 @@ impl Library {
             tags: host.tags,
             notes: host.notes,
             session_mode: host.session_mode,
+            icon: host.icon,
+            color: host.color,
         })
         .await
     }
@@ -455,6 +457,8 @@ mod tests {
             tags: vec![],
             notes: String::new(),
             session_mode: Default::default(),
+            icon: None,
+            color: None,
         }
     }
 

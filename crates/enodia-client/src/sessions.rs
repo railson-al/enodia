@@ -222,6 +222,8 @@ impl Client {
                     tags: host.tags,
                     notes: host.notes,
                     session_mode: host.session_mode,
+                    icon: host.icon,
+                    color: host.color,
                 })
                 .await?;
             self.emit(ClientEvent::LibraryChanged);
