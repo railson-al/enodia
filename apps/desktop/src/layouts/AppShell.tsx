@@ -6,13 +6,15 @@ import { ResizeHandle } from "./ResizeHandle";
 const ACTIVITY_BAR = 44;
 
 interface Props {
+  /** Full pages such as Settings use the sidebar's space too. */
+  page?: boolean;
   sidebar: ReactNode;
   status: ReactNode;
   children: ReactNode;
 }
 
-export function AppShell({ sidebar, status, children }: Props) {
-  const open = useUi((s) => s.sidebarOpen);
+export function AppShell({ page, sidebar, status, children }: Props) {
+  const open = useUi((s) => s.sidebarOpen) && !page;
   const width = useUi((s) => s.sidebarWidth);
   const setWidth = useUi((s) => s.setSidebarWidth);
   return (

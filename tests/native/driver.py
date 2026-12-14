@@ -43,6 +43,14 @@ class App:
             LIBGL_ALWAYS_SOFTWARE="1", WEBKIT_DISABLE_DMABUF_RENDERER="1",
         )
         self.log = open(self.home / "app.log", "ab")
+        self.procs = []
+        try:
+            self._start(env, port, display)
+        except BaseException:
+            self.close()
+            raise
+
+    def _start(self, env, port, display):
         self.procs = [
             subprocess.Popen([os.environ.get("ENODIA_XVFB", "Xvfb"), display, "-screen", "0",
                               "1280x800x24", "-nolisten", "tcp"], stdout=self.log, stderr=self.log),

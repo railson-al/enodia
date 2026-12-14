@@ -21,21 +21,46 @@ dbg_macro = "warn"
 await_holding_lock = "deny"
 
 [workspace.dependencies]
+enodia-client = { path = "crates/enodia-client" }
 enodia-core = { path = "crates/enodia-core" }
+enodia-session = { path = "crates/enodia-session" }
+enodia-ssh = { path = "crates/enodia-ssh" }
+enodia-storage = { path = "crates/enodia-storage" }
+enodia-terminal = { path = "crates/enodia-terminal" }
+enodia-vault = { path = "crates/enodia-vault" }
 
+argon2 = { version = "0.6", features = ["zeroize"] }
 async-trait = "0.1"
+base64 = "0.22"
 bytes = "1"
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+hkdf = "0.13"
+keyring = "4.2"
+portable-pty = "0.9"
+rand = "0.10"
+russh = "0.66"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+tempfile = "3"
 thiserror = "2"
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs"] }
 tokio-util = "0.7"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
-zeroize = { version = "1.9", features = ["derive"] }
+zeroize = { version = "1.9", features = ["derive", "serde"] }
 
 [profile.dev]
 debug = "line-tables-only"
+
+# Argon2 and the ciphers are unusably slow without optimisation.
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.dev.package.argon2]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

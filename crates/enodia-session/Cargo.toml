@@ -1,0 +1,20 @@
+[package]
+name = "enodia-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+enodia-core.workspace = true
+async-trait.workspace = true
+bytes.workspace = true
+rand.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+uuid.workspace = true

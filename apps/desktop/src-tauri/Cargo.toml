@@ -17,5 +17,16 @@ path = "src/main.rs"
 tauri-build = "2"
 
 [dependencies]
-tauri = "2"
+enodia-client.workspace = true
 enodia-core.workspace = true
+enodia-session.workspace = true
+enodia-vault.workspace = true
+serde.workspace = true
+tauri = "2"
+tauri-plugin-dialog = "2"
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid.workspace = true
+zeroize.workspace = true

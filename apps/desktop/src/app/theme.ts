@@ -8,9 +8,10 @@ export function resolveTheme(choice: ThemeChoice): "dark" | "light" {
 }
 
 /** Applies a theme and follows the OS while `system` is selected. */
-export function applyTheme(choice: ThemeChoice): () => void {
+export function applyTheme(choice: ThemeChoice, onChange: () => void = () => {}): () => void {
   const apply = () => {
     document.documentElement.dataset.theme = resolveTheme(choice);
+    onChange();
   };
   apply();
   if (choice !== "system") return () => {};

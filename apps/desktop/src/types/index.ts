@@ -1,0 +1,121 @@
+// Mirrors the serde types of enodia-core and enodia-client.
+
+export type ErrorCode =
+  | "invalid_input" | "not_found" | "conflict" | "vault_locked" | "vault_unavailable"
+  | "wrong_password" | "host_key_unknown" | "host_key_changed" | "authentication_failed"
+  | "credential_required" | "passphrase_required" | "unreachable" | "timeout" | "cancelled"
+  | "disconnected" | "unsupported" | "permission_denied" | "already_exists"
+  | "limit_exceeded" | "storage" | "internal";
+
+export interface HostKeyDetails {
+  address: string;
+  port: number;
+  algorithm: string;
+  fingerprint: string;
+  public_key: string;
+  previous_fingerprint: string | null;
+}
+
+export interface EnodiaError {
+  code: ErrorCode;
+  message: string;
+  retryable: boolean;
+  host_key?: HostKeyDetails;
+}
+
+export type SessionMode = "direct" | "tmux" | "relay" | "managed";
+
+export interface HostDraft {
+  id: string | null;
+  name: string;
+  address: string;
+  port: number;
+  username: string;
+  identity_id: string | null;
+  group_id: string | null;
+  tags: string[];
+  notes: string;
+  session_mode: SessionMode;
+}
+
+export interface Host extends HostDraft {
+  id: string;
+  sort_order: number;
+}
+
+export interface Group {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  sort_order: number;
+}
+
+export interface Identity {
+  id: string;
+  name: string;
+  kind: "password" | "key";
+  algorithm: string | null;
+  fingerprint: string | null;
+  public_key: string | null;
+  host_count: number;
+}
+
+export interface KnownHost {
+  id: string;
+  address: string;
+  port: number;
+  algorithm: string;
+  fingerprint: string;
+  public_key: string;
+}
+
+export interface VaultStatus {
+  state: "uninitialized" | "locked" | "unlocked";
+  keychain_available: boolean;
+  has_password: boolean;
+  has_keychain: boolean;
+}
+
+export interface Preferences {
+  theme: "dark" | "light" | "system";
+  terminal_theme: string;
+  terminal_font: string;
+  terminal_font_size: number;
+  terminal_scrollback: number;
+  shell: string;
+  confirm_multiline_paste: boolean;
+  reconnect_attempts: number;
+  vault_timeout_minutes: number;
+  close_sessions_on_lock: boolean;
+  monitor_interval_seconds: number;
+  keybindings: Record<string, string>;
+}
+
+export type SessionSource = { type: "local" } | { type: "host"; host_id: string };
+
+export type SessionState =
+  | { status: "created" | "connecting" | "verifying_host" | "authenticating" | "connected" | "closed" }
+  | { status: "reconnecting"; attempt: number; error: EnodiaError | null }
+  | { status: "disconnected"; exit_code: number | null; error: EnodiaError | null };
+
+export interface SessionInfo {
+  id: string;
+  title: string;
+  source: SessionSource;
+  state: SessionState;
+}
+
+export type SplitDirection = "horizontal" | "vertical";
+
+export type PaneLayout =
+  | { type: "leaf"; source: SessionSource }
+  | { type: "split"; direction: SplitDirection; ratio: number; first: PaneLayout; second: PaneLayout };
+
+export interface WorkspaceLayout {
+  id: string;
+  name: string;
+  tabs: { title: string; root: PaneLayout }[];
+  active_tab: number;
+}
+
+export type ClientEvent = { type: "vault_changed" | "library_changed" | "sessions_changed" };

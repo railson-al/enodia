@@ -15,6 +15,7 @@ pub enum ErrorCode {
     HostKeyUnknown,
     HostKeyChanged,
     AuthenticationFailed,
+    CredentialRequired,
     PassphraseRequired,
     Unreachable,
     Timeout,

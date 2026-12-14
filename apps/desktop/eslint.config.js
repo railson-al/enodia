@@ -17,4 +17,5 @@ export default tseslint.config(
       "no-restricted-globals": ["error", "localStorage", "sessionStorage", "fetch"],
     },
   },
+  { files: ["**/*.test.{ts,tsx}"], rules: { "@typescript-eslint/no-non-null-assertion": "off" } },
 );

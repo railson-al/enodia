@@ -1,5 +1,100 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-fn main() -> Result<(), tauri::Error> {
-    tauri::Builder::default().run(tauri::generate_context!())
+//! Desktop composition root. Commands are thin: validation, secrets and I/O
+//! belong to `enodia-client`.
+
+mod commands;
+mod files;
+mod terminal;
+
+use std::sync::Arc;
+
+use enodia_client::Client;
+use enodia_vault::OsKeyStore;
+use tauri::{Emitter, Manager};
+
+fn main() {
+    // Off by default. Enodia never logs terminal data, commands or secrets.
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("ENODIA_LOG")
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("off")),
+        )
+        .init();
+
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let directory = app.path().app_data_dir()?;
+            let keystore = Arc::new(OsKeyStore::new("dev.enodia.desktop"));
+            let client = tauri::async_runtime::block_on(Client::open(&directory, keystore))?;
+            let mut events = client.events();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                loop {
+                    match events.recv().await {
+                        Ok(event) => {
+                            let _ = handle.emit("client-event", event);
+                        }
+                        Err(RecvError::Lagged(_)) => {}
+                        Err(RecvError::Closed) => return,
+                    }
+                }
+            });
+            app.manage(client);
+            app.manage(terminal::Views::default());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::vault_status,
+            commands::vault_create,
+            commands::vault_unlock,
+            commands::vault_lock,
+            commands::vault_set_password,
+            commands::vault_set_keychain,
+            commands::preferences_get,
+            commands::preferences_set,
+            commands::host_list,
+            commands::host_save,
+            commands::host_duplicate,
+            commands::host_delete,
+            commands::host_arrange,
+            commands::group_list,
+            commands::group_save,
+            commands::group_delete,
+            commands::identity_list,
+            commands::identity_generate,
+            commands::identity_import,
+            commands::identity_add_password,
+            commands::identity_rename,
+            commands::identity_delete,
+            commands::known_host_list,
+            commands::known_host_trust,
+            commands::known_host_forget,
+            commands::layout_load,
+            commands::layout_save,
+            files::identity_pick_key,
+            files::identity_export,
+            files::backup_export,
+            files::backup_restore,
+            terminal::session_open,
+            terminal::session_list,
+            terminal::session_subscribe,
+            terminal::session_unsubscribe,
+            terminal::session_ack,
+            terminal::session_write,
+            terminal::session_resize,
+            terminal::session_reconnect,
+            terminal::session_authenticate,
+            terminal::session_close,
+        ])
+        .build(tauri::generate_context!());
+    match app {
+        Ok(app) => app.run(|_, _| {}),
+        Err(error) => {
+            eprintln!("Enodia could not start: {error}");
+            std::process::exit(1);
+        }
+    }
 }
