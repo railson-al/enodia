@@ -13,6 +13,13 @@ os.environ["ENODIA_TEST_DIALOG"] = str(upload)
 
 from driver import App, wait_text  # noqa: E402
 
+
+def choose(app, current, option):
+    app.click(f"//button[@role='combobox' and normalize-space()='{current}']")
+    app.click(f"//*[@role='option' and normalize-space()='{option}']")
+    app.gone("//*[@role='listbox']")
+
+
 with App() as app:
     app.fill("Master password", MASTER)
     app.fill("Repeat master password", MASTER)
@@ -22,11 +29,11 @@ with App() as app:
     app.fill("Port", PORT)
     app.fill("Username", "tester")
     app.fill("Name", "Fixture")
-    app.click("//option[.='Direct SSH with tmux']")
+    choose(app, "Direct SSH", "Direct SSH with tmux")
     app.button("Save")
 
     app.button("SFTP")
-    app.click("//option[.='Fixture']")
+    choose(app, "Choose a host…", "Fixture")
     app.button("Trust and connect")
     app.fill("Host password", "correct-horse")
     app.button("Connect")
