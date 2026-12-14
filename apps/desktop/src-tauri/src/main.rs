@@ -3,6 +3,7 @@
 //! Desktop composition root. Commands are thin: validation, secrets and I/O
 //! belong to `enodia-client`.
 
+mod clipboard;
 mod commands;
 mod files;
 mod sftp;
@@ -66,6 +67,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            clipboard::clipboard_read,
             commands::vault_status,
             commands::vault_create,
             commands::vault_unlock,

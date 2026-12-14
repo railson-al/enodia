@@ -28,11 +28,13 @@ export async function closePane(paneId: string): Promise<void> {
   disposeController(paneId);
 }
 
-export async function closeTab(tabId: string): Promise<void> {
-  const tab = useWorkspace.getState().tabs.find((t) => t.id === tabId);
-  if (!tab) return;
-  const panes = leaves(tab.root);
-  if (!(await canClose(panes))) return;
-  useWorkspace.getState().closeTab(tabId);
+/** Asks once for all of them. */
+export async function closeTabs(ids: string[]): Promise<void> {
+  const tabs = useWorkspace.getState().tabs.filter((tab) => ids.includes(tab.id));
+  const panes = tabs.flatMap((tab) => leaves(tab.root));
+  if (tabs.length === 0 || !(await canClose(panes))) return;
+  tabs.forEach((tab) => useWorkspace.getState().closeTab(tab.id));
   panes.forEach((pane) => disposeController(pane.id));
 }
+
+export const closeTab = (id: string) => closeTabs([id]);

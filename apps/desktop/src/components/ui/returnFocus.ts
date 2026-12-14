@@ -2,7 +2,7 @@
 let last: HTMLElement | null = null;
 
 document.addEventListener("focusin", ({ target }) => {
-  if (target instanceof HTMLElement && !target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')) {
+  if (target instanceof HTMLElement && !target.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]')) {
     last = target;
   }
 });

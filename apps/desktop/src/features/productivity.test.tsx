@@ -68,7 +68,8 @@ test("an unknown host key is reviewed before browsing files", async () => {
   mockBackend({ host_list: [HOST], sftp_open: fail({ code: "host_key_unknown", host_key }) });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "SFTP" }));
-  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Host" }), "h1");
+  await userEvent.click(await screen.findByRole("combobox", { name: "Host" }));
+  await userEvent.click(await screen.findByRole("option", { name: HOST.name }));
   expect(await screen.findByText("SHA256:abc")).toBeTruthy();
 });
 

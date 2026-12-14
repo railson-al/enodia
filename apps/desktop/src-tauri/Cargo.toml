@@ -17,6 +17,7 @@ path = "src/main.rs"
 tauri-build = "2"
 
 [dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 enodia-client.workspace = true
 enodia-core.workspace = true
 enodia-session.workspace = true

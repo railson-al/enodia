@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Tooltip } from "radix-ui";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -74,6 +74,64 @@ test("deleting a host asks first and focuses Cancel", async () => {
   await userEvent.keyboard("{Enter}");
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   expect(calls).not.toHaveBeenCalledWith("host_delete", expect.anything());
+});
+
+test("right click on a host opens its actions", async () => {
+  mockBackend({ host_list: [HOST] });
+  render(<App />);
+  const row = await screen.findByRole("treeitem", { name: "Production" });
+  await userEvent.pointer({ keys: "[MouseRight]", target: row });
+  const menu = await screen.findByRole("menu");
+  const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
+  expect(labels).toEqual(["Connect", "Browse files", "Edit", "Duplicate", "Move up", "Move down", "Delete"]);
+  await userEvent.click(within(menu).getByRole("menuitem", { name: "Edit" }));
+  expect(await screen.findByRole("dialog", { name: "Edit host" })).toBeTruthy();
+});
+
+test("a host is dragged into a group", async () => {
+  const group = { id: "g1", name: "Servers", parent_id: null, sort_order: 0 };
+  const calls = mockBackend({ host_list: [HOST], group_list: [group] });
+  render(<App />);
+  const row = await screen.findByRole("treeitem", { name: "Production" });
+  const target = screen.getByRole("treeitem", { name: "Servers" });
+  const dataTransfer = { setData: vi.fn() };
+  fireEvent.dragOver(target, { dataTransfer });
+  fireEvent.drop(target, { dataTransfer });
+  expect(calls).not.toHaveBeenCalledWith("host_arrange", expect.anything());
+  fireEvent.dragStart(row, { dataTransfer });
+  fireEvent.dragOver(target, { dataTransfer });
+  fireEvent.drop(target, { dataTransfer });
+  expect(calls).toHaveBeenCalledWith("host_arrange", { groupId: "g1", ordered: [HOST.id] });
+});
+
+test("tabs are renamed and closed from their menu", async () => {
+  mockBackend({ host_list: [HOST] });
+  useWorkspace.setState({ tabs: [], activeTab: null });
+  render(<App />);
+  await screen.findByRole("treeitem", { name: "Production" });
+  act(() => {
+    const tab = (id: string) => ({
+      id, title: id, root: { type: "leaf" as const, id: `pane-${id}`, source: { type: "local" as const }, autoConnect: false }, activePane: `pane-${id}`,
+    });
+    useWorkspace.setState({ tabs: [tab("one"), tab("two"), tab("three")], activeTab: "one" });
+  });
+  const choose = async (tab: string, item: string) => {
+    await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByRole("tab", { name: new RegExp(tab) }) });
+    await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+  };
+  await choose("two", "Rename");
+  const field = await screen.findByRole("textbox", { name: "Tab name" });
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  await userEvent.keyboard("renamed{Enter}");
+  expect(screen.getByRole("tab", { name: /renamed/ })).toBeTruthy();
+  await choose("renamed", "Close others");
+  await waitFor(() => expect(useWorkspace.getState().tabs.map((tab) => tab.title)).toEqual(["renamed"]));
+  await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByText("Local terminal") });
+  const paste = await screen.findByRole("menuitem", { name: "Paste" });
+  expect(paste.hasAttribute("data-disabled")).toBe(true);
+  await userEvent.click(screen.getByRole("menuitem", { name: "Split right" }));
+  expect(await screen.findAllByText("Local terminal")).toHaveLength(2);
+  act(() => useWorkspace.setState({ tabs: [], activeTab: null }));
 });
 
 test("a changed host key cannot be accepted without an explicit check", async () => {

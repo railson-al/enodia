@@ -49,3 +49,21 @@ export function validParents(groups: Group[], id: string | null): Group[] {
   };
   return id ? groups.filter((group) => !inside(group)) : groups;
 }
+
+/** Where a host goes: into a group, at the end or next to another host. */
+export interface Place {
+  group: string | null;
+  beside?: { host: string; after: boolean };
+}
+
+/** The group's hosts in their new order, or null when nothing changes. */
+export function arrangement(groups: Group[], hosts: Host[], id: string, { group, beside }: Place): string[] | null {
+  const known = new Set(groups.map((g) => g.id));
+  const groupOf = (host: Host) => (host.group_id && known.has(host.group_id) ? host.group_id : null);
+  const current = hosts.filter((host) => groupOf(host) === group).map((host) => host.id);
+  const next = current.filter((other) => other !== id);
+  const at = beside ? next.indexOf(beside.host) : -1;
+  if (beside && at < 0) return null;
+  next.splice(beside ? at + Number(beside.after) : next.length, 0, id);
+  return next.join() === current.join() ? null : next;
+}

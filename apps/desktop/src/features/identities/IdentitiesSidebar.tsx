@@ -5,7 +5,7 @@ import { SidebarHeader } from "@/components/shared/SidebarHeader";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { SecretField, SelectField, TextArea, TextField } from "@/components/ui/Field";
-import { ActionMenu } from "@/components/ui/Menu";
+import { ActionMenu, ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { useAction } from "@/components/ui/useAction";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
@@ -36,6 +36,17 @@ export function IdentitiesSidebar() {
     notify("Public key copied.");
   };
 
+  const menuFor = (identity: Identity): MenuItem[] => [
+    ...(identity.kind === "key"
+      ? [
+          { label: "Copy public key", onSelect: () => void copyPublic(identity) },
+          { label: "Export private key…", onSelect: () => setExporting(identity) },
+        ]
+      : []),
+    { label: "Rename", onSelect: () => setRenaming(identity) },
+    { label: "Delete", destructive: true, onSelect: () => void remove(identity) },
+  ];
+
   return (
     <>
       <SidebarHeader title="Identities">
@@ -51,35 +62,28 @@ export function IdentitiesSidebar() {
         </EmptyState>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto py-1">
-          {identities.map((identity) => (
-            <li key={identity.id} className="flex items-start gap-2 py-1.5 pr-1 pl-3 hover:bg-raised">
-              {identity.kind === "key" ? (
-                <KeyRound size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Key" />
-              ) : (
-                <RectangleEllipsis size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Password" />
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body">{identity.name}</p>
-                <p className="truncate text-meta text-subtle" title={identity.fingerprint ?? undefined} data-selectable>
-                  {identity.fingerprint ? `${identity.algorithm} ${identity.fingerprint}` : "Password"}
-                </p>
-                <p className="text-meta text-subtle">{identity.host_count} host(s)</p>
-              </div>
-              <ActionMenu
-                label={`Actions for ${identity.name}`}
-                items={[
-                  ...(identity.kind === "key"
-                    ? [
-                        { label: "Copy public key", onSelect: () => void copyPublic(identity) },
-                        { label: "Export private key…", onSelect: () => setExporting(identity) },
-                      ]
-                    : []),
-                  { label: "Rename", onSelect: () => setRenaming(identity) },
-                  { label: "Delete", destructive: true, onSelect: () => void remove(identity) },
-                ]}
-              />
-            </li>
-          ))}
+          {identities.map((identity) => {
+            const items = menuFor(identity);
+            return (
+              <ContextActions key={identity.id} items={items}>
+                <li className="flex items-start gap-2 py-1.5 pr-1 pl-3 hover:bg-raised data-[state=open]:bg-raised">
+                  {identity.kind === "key" ? (
+                    <KeyRound size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Key" />
+                  ) : (
+                    <RectangleEllipsis size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Password" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body">{identity.name}</p>
+                    <p className="truncate text-meta text-subtle" title={identity.fingerprint ?? undefined} data-selectable>
+                      {identity.fingerprint ? `${identity.algorithm} ${identity.fingerprint}` : "Password"}
+                    </p>
+                    <p className="text-meta text-subtle">{identity.host_count} host(s)</p>
+                  </div>
+                  <ActionMenu label={`Actions for ${identity.name}`} items={items} />
+                </li>
+              </ContextActions>
+            );
+          })}
         </ul>
       )}
       {adding && <AddIdentity onClose={() => setAdding(false)} />}

@@ -5,7 +5,7 @@ import { SearchInput, SidebarHeader } from "@/components/shared/SidebarHeader";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { TextArea, TextField } from "@/components/ui/Field";
-import { ActionMenu } from "@/components/ui/Menu";
+import { ActionMenu, ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { useAction } from "@/components/ui/useAction";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
@@ -30,6 +30,10 @@ export function SnippetsSidebar() {
     });
     if (ok) await ipc.snippets.remove(snippet.id);
   };
+  const menuFor = (snippet: Snippet): MenuItem[] => [
+    { label: "Edit", onSelect: () => setEditing(snippet) },
+    { label: "Delete", destructive: true, onSelect: () => report(remove(snippet)) },
+  ];
   return (
     <>
       <SidebarHeader title="Snippets">
@@ -48,27 +52,26 @@ export function SnippetsSidebar() {
         </EmptyState>
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto pb-2">
-          {shown.map((snippet) => (
-            <li key={snippet.id} className="flex items-center gap-0.5 py-1 pr-1 pl-3 hover:bg-raised">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body" title={snippet.description || undefined}>{snippet.title}</p>
-                <p className="truncate font-mono text-meta text-subtle">{snippet.body}</p>
-              </div>
-              <IconButton label={`Insert ${snippet.title}`} onClick={() => report(insertSnippet(snippet))}>
-                <TextCursorInput size={14} aria-hidden />
-              </IconButton>
-              <IconButton label={`Run ${snippet.title}`} onClick={() => report(runSnippet(snippet))}>
-                <Play size={14} aria-hidden />
-              </IconButton>
-              <ActionMenu
-                label={`Actions for ${snippet.title}`}
-                items={[
-                  { label: "Edit", onSelect: () => setEditing(snippet) },
-                  { label: "Delete", destructive: true, onSelect: () => report(remove(snippet)) },
-                ]}
-              />
-            </li>
-          ))}
+          {shown.map((snippet) => {
+            const items = menuFor(snippet);
+            return (
+              <ContextActions key={snippet.id} items={items}>
+                <li className="flex items-center gap-0.5 py-1 pr-1 pl-3 hover:bg-raised data-[state=open]:bg-raised">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-body" title={snippet.description || undefined}>{snippet.title}</p>
+                    <p className="truncate font-mono text-meta text-subtle">{snippet.body}</p>
+                  </div>
+                  <IconButton label={`Insert ${snippet.title}`} onClick={() => report(insertSnippet(snippet))}>
+                    <TextCursorInput size={14} aria-hidden />
+                  </IconButton>
+                  <IconButton label={`Run ${snippet.title}`} onClick={() => report(runSnippet(snippet))}>
+                    <Play size={14} aria-hidden />
+                  </IconButton>
+                  <ActionMenu label={`Actions for ${snippet.title}`} items={items} />
+                </li>
+              </ContextActions>
+            );
+          })}
         </ul>
       )}
       {editing && <SnippetDialog snippet={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}

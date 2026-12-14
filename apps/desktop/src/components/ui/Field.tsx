@@ -1,6 +1,6 @@
-import { ChevronDown } from "lucide-react";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "./cn";
+import { Select } from "./Select";
 
 const CONTROL =
   "w-full rounded-control border border-control bg-bg px-2 text-field text-text placeholder:text-subtle disabled:opacity-50";
@@ -80,21 +80,7 @@ export function SelectField({ label, hint, value, onChange, options, className }
   const id = useId();
   return (
     <Shell id={id} label={label} hint={hint} className={className}>
-      <div className="relative">
-      <select
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "h-8 appearance-none pr-8")}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown size={14} className="pointer-events-none absolute top-2 right-2 text-muted" aria-hidden />
-      </div>
+      <Select id={id} value={value} onChange={onChange} options={options} aria-describedby={hint ? `${id}-hint` : undefined} />
     </Shell>
   );
 }

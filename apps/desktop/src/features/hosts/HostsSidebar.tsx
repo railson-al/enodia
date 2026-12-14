@@ -1,10 +1,10 @@
 import { ChevronDown, ChevronRight, FileDown, Folder, FolderPlus, Plus, Server, SquareTerminal } from "lucide-react";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchInput, SidebarHeader } from "@/components/shared/SidebarHeader";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
-import { ActionMenu } from "@/components/ui/Menu";
+import { ActionMenu, ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
@@ -15,7 +15,7 @@ import { GroupDialog } from "./GroupDialog";
 import { HostDialog } from "./HostDialog";
 import { ImportDialog } from "./ImportDialog";
 import { TmuxDialog } from "./TmuxDialog";
-import { buildRows, type Row } from "./tree";
+import { arrangement, buildRows, type Place, type Row } from "./tree";
 
 type Editing =
   | { type: "host"; host?: Host; groupId?: string }
@@ -26,6 +26,8 @@ type Editing =
 
 export const HOST_SEARCH_LABEL = "Search hosts";
 
+const rowId = (row: Row) => (row.type === "host" ? row.host.id : row.group.id);
+
 const report = (work: Promise<unknown>) => work.catch((error: unknown) => notify(toError(error).message, "error"));
 
 export function HostsSidebar() {
@@ -33,10 +35,14 @@ export function HostsSidebar() {
   const openTab = useWorkspace((s) => s.openTab);
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [cursor, setCursor] = useState(0);
+  const [current, setCurrent] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [drop, setDrop] = useState<Place | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const list = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => buildRows(groups, hosts, query, collapsed), [groups, hosts, query, collapsed]);
+  // Follows the row itself, so moving a host keeps it selected.
+  const cursor = Math.max(0, rows.findIndex((row) => rowId(row) === current));
 
   const connect = (host: Host) => openTab(host.name, { type: "host", host_id: host.id });
   const toggle = (id: string) =>
@@ -48,14 +54,53 @@ export function HostsSidebar() {
 
   const activate = (row: Row) => (row.type === "host" ? connect(row.host) : toggle(row.group.id));
 
+  const place = (id: string, target: Place) => {
+    const ordered = arrangement(groups, hosts, id, target);
+    if (ordered) void report(ipc.hosts.arrange(target.group, ordered));
+  };
+
+  const groupOf = (host: Host) => groups.find((group) => group.id === host.group_id)?.id ?? null;
+
   const move = (host: Host, step: 1 | -1) => {
-    const siblings = hosts.filter((h) => h.group_id === host.group_id).map((h) => h.id);
-    const from = siblings.indexOf(host.id);
-    const to = from + step;
-    if (to < 0 || to >= siblings.length) return;
-    siblings.splice(from, 1);
-    siblings.splice(to, 0, host.id);
-    void report(ipc.hosts.arrange(host.group_id, siblings));
+    const group = groupOf(host);
+    const siblings = hosts.filter((h) => groupOf(h) === group);
+    const other = siblings[siblings.indexOf(host) + step];
+    if (other) place(host.id, { group, beside: { host: other.id, after: step === 1 } });
+  };
+
+  const onDragStart = (event: DragEvent, host: Host) => {
+    // A private type, so text fields and the terminal do not accept it.
+    event.dataTransfer.setData("application/x-enodia-host", host.id);
+    event.dataTransfer.effectAllowed = "move";
+    setDragging(host.id);
+  };
+
+  const placeAt = (event: DragEvent, row: Row): Place => {
+    if (row.type === "group") return { group: row.group.id };
+    const box = event.currentTarget.getBoundingClientRect();
+    return { group: groupOf(row.host), beside: { host: row.host.id, after: event.clientY > box.top + box.height / 2 } };
+  };
+
+  const onDragOver = (event: DragEvent, target: Place) => {
+    if (!dragging) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    // Fires many times a second; render only when there is something to show or change.
+    const next = arrangement(groups, hosts, dragging, target) ? target : null;
+    if (JSON.stringify(next) !== JSON.stringify(drop)) setDrop(next);
+  };
+
+  const endDrag = () => {
+    setDragging(null);
+    setDrop(null);
+  };
+
+  const onDrop = (event: DragEvent) => {
+    if (!dragging) return;
+    event.preventDefault();
+    if (drop) place(dragging, drop);
+    endDrag();
   };
 
   const removeHost = async (host: Host) => {
@@ -80,11 +125,30 @@ export function HostsSidebar() {
     if (ok) await report(ipc.groups.remove(group.id, withHosts));
   };
 
+  const groupMenu = (group: Group): MenuItem[] => [
+    { label: "Add host here", onSelect: () => setEditing({ type: "host", groupId: group.id }) },
+    { label: "Edit", onSelect: () => setEditing({ type: "group", group }) },
+    { label: "Delete group", destructive: true, onSelect: () => void removeGroup(group, false) },
+    { label: "Delete with hosts", destructive: true, onSelect: () => void removeGroup(group, true) },
+  ];
+
+  const hostMenu = (host: Host): MenuItem[] => [
+    { label: "Connect", onSelect: () => connect(host) },
+    { label: "Browse files", onSelect: () => useUi.setState({ view: "sftp", filesHost: host.id }) },
+    ...(host.session_mode === "tmux"
+      ? [{ label: "tmux sessions…", onSelect: () => setEditing({ type: "tmux", host }) }]
+      : []),
+    { label: "Edit", onSelect: () => setEditing({ type: "host", host }) },
+    { label: "Duplicate", onSelect: () => void report(ipc.hosts.duplicate(host.id)) },
+    { label: "Move up", onSelect: () => move(host, -1) },
+    { label: "Move down", onSelect: () => move(host, 1) },
+    { label: "Delete", destructive: true, onSelect: () => void removeHost(host) },
+  ];
+
   const onKeyDown = (event: KeyboardEvent) => {
     const row = rows[cursor];
     const focus = (index: number) => {
       const next = Math.max(0, Math.min(rows.length - 1, index));
-      setCursor(next);
       list.current?.querySelector<HTMLElement>(`[data-index="${next}"]`)?.focus();
     };
     if (event.target !== event.currentTarget && !(event.target as HTMLElement).dataset.index) return;
@@ -127,76 +191,90 @@ export function HostsSidebar() {
           </EmptyState>
         )
       ) : (
-        <div ref={list} role="tree" aria-label="Hosts" tabIndex={-1} onKeyDown={onKeyDown} className="min-h-0 flex-1 overflow-y-auto pb-2">
+        <div
+          ref={list}
+          role="tree"
+          aria-label="Hosts"
+          tabIndex={-1}
+          onKeyDown={onKeyDown}
+          // WebKitGTK may send only the enter event before a drop.
+          onDragEnter={(event) => onDragOver(event, { group: null })}
+          onDragOver={(event) => onDragOver(event, { group: null })}
+          onDragLeave={(event) => {
+            // Also fires between rows; only leaving the list counts.
+            const box = event.currentTarget.getBoundingClientRect();
+            const { clientX: x, clientY: y } = event;
+            if (x <= box.left || x >= box.right || y <= box.top || y >= box.bottom) setDrop(null);
+          }}
+          onDrop={onDrop}
+          // The space below the rows is where a host leaves its group.
+          className={cn("min-h-0 flex-1 overflow-y-auto pb-8", drop && !drop.group && !drop.beside && "shadow-[inset_0_0_0_1px_var(--accent)]")}
+        >
           {rows.map((row, index) => {
             const name = row.type === "host" ? row.host.name : row.group.name;
+            const items = row.type === "host" ? hostMenu(row.host) : groupMenu(row.group);
             return (
-              <div
-                key={row.type === "host" ? row.host.id : row.group.id}
-                role="treeitem"
-                aria-level={row.depth + 1}
-                aria-label={name}
-                aria-expanded={row.type === "group" ? row.open : undefined}
-                aria-selected={index === cursor}
-                tabIndex={index === Math.min(cursor, rows.length - 1) ? 0 : -1}
-                data-index={index}
-                onFocus={() => setCursor(index)}
-                onClick={() => (row.type === "group" ? toggle(row.group.id) : setCursor(index))}
-                onDoubleClick={() => row.type === "host" && connect(row.host)}
-                onKeyDown={() => {}}
-                style={{ paddingLeft: 8 + row.depth * 14 }}
-                className={cn(
-                  "group flex h-7 items-center gap-1.5 pr-1 text-body",
-                  index === cursor ? "bg-selected" : "hover:bg-raised",
-                )}
-              >
-                {row.type === "group" ? (
-                  <>
-                    {row.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-                    <Folder size={14} className="shrink-0 text-subtle" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{name}</span>
-                    <span className="text-meta text-subtle group-focus-within:hidden group-hover:hidden">{row.count}</span>
-                    <ActionMenu
-                      label={`Actions for ${name}`}
-                      className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
-                      items={[
-                        { label: "Add host here", onSelect: () => setEditing({ type: "host", groupId: row.group.id }) },
-                        { label: "Edit", onSelect: () => setEditing({ type: "group", group: row.group }) },
-                        { label: "Delete group", destructive: true, onSelect: () => void removeGroup(row.group, false) },
-                        { label: "Delete with hosts", destructive: true, onSelect: () => void removeGroup(row.group, true) },
-                      ]}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <Server size={14} className="ml-3.5 shrink-0 text-subtle" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate" title={`${row.host.username}@${row.host.address}:${row.host.port}`}>
-                      {name}
-                    </span>
-                    {row.host.tags[0] && (
-                      <span className="max-w-16 truncate rounded-control bg-raised px-1 text-meta text-muted" title={row.host.tags.join(", ")}>
-                        {row.host.tags[0]}
+              <ContextActions key={rowId(row)} items={items}>
+                <div
+                  role="treeitem"
+                  aria-level={row.depth + 1}
+                  aria-label={name}
+                  aria-expanded={row.type === "group" ? row.open : undefined}
+                  aria-selected={index === cursor}
+                  tabIndex={index === cursor ? 0 : -1}
+                  data-index={index}
+                  onFocus={() => setCurrent(rowId(row))}
+                  onClick={() => (row.type === "group" ? toggle(row.group.id) : setCurrent(row.host.id))}
+                  onContextMenu={() => setCurrent(rowId(row))}
+                  draggable={row.type === "host"}
+                  onDragStart={(event) => row.type === "host" && onDragStart(event, row.host)}
+                  onDragEnd={endDrag}
+                  onDragEnter={(event) => onDragOver(event, placeAt(event, row))}
+                  onDragOver={(event) => onDragOver(event, placeAt(event, row))}
+                  onDoubleClick={() => row.type === "host" && connect(row.host)}
+                  onKeyDown={() => {}}
+                  style={{ paddingLeft: 8 + row.depth * 14 }}
+                  className={cn(
+                    "group flex h-7 items-center gap-1.5 pr-1 text-body",
+                    index === cursor ? "bg-selected" : "hover:bg-raised",
+                    rowId(row) === dragging && "opacity-50",
+                    row.type === "group" && drop?.group === row.group.id && !drop.beside && "bg-selected shadow-[inset_0_0_0_1px_var(--accent)]",
+                    row.type === "host" && drop?.beside?.host === row.host.id &&
+                      (drop.beside.after ? "shadow-[inset_0_-2px_0_var(--accent)]" : "shadow-[inset_0_2px_0_var(--accent)]"),
+                  )}
+                >
+                  {row.type === "group" ? (
+                    <>
+                      {row.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                      <Folder size={14} className="shrink-0 text-subtle" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <span className="text-meta text-subtle group-focus-within:hidden group-hover:hidden">{row.count}</span>
+                      <ActionMenu
+                        label={`Actions for ${name}`}
+                        className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
+                        items={items}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Server size={14} className="ml-3.5 shrink-0 text-subtle" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate" title={`${row.host.username}@${row.host.address}:${row.host.port}`}>
+                        {name}
                       </span>
-                    )}
-                    <ActionMenu
-                      label={`Actions for ${name}`}
-                      className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
-                      items={[
-                        { label: "Connect", onSelect: () => connect(row.host) },
-                        { label: "Browse files", onSelect: () => useUi.setState({ view: "sftp", filesHost: row.host.id }) },
-                        ...(row.host.session_mode === "tmux"
-                          ? [{ label: "tmux sessions…", onSelect: () => setEditing({ type: "tmux", host: row.host }) }]
-                          : []),
-                        { label: "Edit", onSelect: () => setEditing({ type: "host", host: row.host }) },
-                        { label: "Duplicate", onSelect: () => void report(ipc.hosts.duplicate(row.host.id)) },
-                        { label: "Move up", onSelect: () => move(row.host, -1) },
-                        { label: "Move down", onSelect: () => move(row.host, 1) },
-                        { label: "Delete", destructive: true, onSelect: () => void removeHost(row.host) },
-                      ]}
-                    />
-                  </>
-                )}
-              </div>
+                      {row.host.tags[0] && (
+                        <span className="max-w-16 truncate rounded-control bg-raised px-1 text-meta text-muted" title={row.host.tags.join(", ")}>
+                          {row.host.tags[0]}
+                        </span>
+                      )}
+                      <ActionMenu
+                        label={`Actions for ${name}`}
+                        className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
+                        items={items}
+                      />
+                    </>
+                  )}
+                </div>
+              </ContextActions>
             );
           })}
         </div>

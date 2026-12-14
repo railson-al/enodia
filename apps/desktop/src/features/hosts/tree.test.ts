@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Group, Host } from "@/types";
-import { buildRows, matches, validParents } from "./tree";
+import { arrangement, buildRows, matches, validParents } from "./tree";
 
 const group = (id: string, parent_id: string | null = null): Group => ({ id, name: id, parent_id, sort_order: 0 });
 const host = (id: string, group_id: string | null, tags: string[] = []): Host => ({
@@ -27,4 +27,22 @@ test("search opens the matching branch and hides the rest", () => {
 test("a group cannot move into its own branch", () => {
   expect(validParents(groups, "prod").map((g) => g.id)).toEqual(["empty"]);
   expect(validParents([group("a", "b"), group("b", "a")], "x")).toHaveLength(2);
+});
+
+test("a host is placed in a group or next to another host", () => {
+  const list = [host("a", null), host("b", null), host("c", null), host("web", "prod"), host("orphan", "deleted")];
+  const arrange = (id: string, place: Parameters<typeof arrangement>[3]) => arrangement(groups, list, id, place);
+  expect(arrange("a", { group: "prod" })).toEqual(["web", "a"]);
+  expect(arrange("a", { group: "prod", beside: { host: "web", after: false } })).toEqual(["a", "web"]);
+  // Orphans show at the top level, so they are ordered with it.
+  expect(arrange("web", { group: null })).toEqual(["a", "b", "c", "orphan", "web"]);
+  expect(arrange("c", { group: null, beside: { host: "a", after: false } })).toEqual(["c", "a", "b", "orphan"]);
+  expect(arrange("a", { group: null, beside: { host: "b", after: true } })).toEqual(["b", "a", "c", "orphan"]);
+});
+
+test("dropping a host where it already is changes nothing", () => {
+  const list = [host("a", null), host("b", null)];
+  expect(arrangement(groups, list, "a", { group: null, beside: { host: "a", after: true } })).toBeNull();
+  expect(arrangement(groups, list, "a", { group: null, beside: { host: "b", after: false } })).toBeNull();
+  expect(arrangement(groups, list, "b", { group: null })).toBeNull();
 });

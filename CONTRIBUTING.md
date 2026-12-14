@@ -41,6 +41,7 @@ pnpm --dir apps/desktop build
 cargo build -p enodia-server
 cargo build -p enodia-desktop --features tauri/custom-protocol
 scripts/with-openssh.sh python3 tests/native/phase02.py   # also phase03, 04 and 05
+python3 tests/native/menus.py                              # menus, paste and drag; needs xdotool
 ```
 
 Phase 03 needs a debug build: only there can a test answer the native file dialogs.

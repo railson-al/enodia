@@ -98,9 +98,18 @@ class App:
                 raise AssertionError(f"not found: {xpath}\n{self.js('return document.body.innerText')}")
             time.sleep(0.1)
 
+    def _present(self, xpath):
+        try:
+            return bool(self.call("POST", "/elements", {"using": "xpath", "value": xpath}))
+        except RuntimeError as error:
+            # Removed while the driver was answering; look again.
+            if "stale element reference" in str(error):
+                return True
+            raise
+
     def gone(self, xpath, timeout=15):
         deadline = time.monotonic() + timeout
-        while self.call("POST", "/elements", {"using": "xpath", "value": xpath}):
+        while self._present(xpath):
             if time.monotonic() > deadline:
                 raise AssertionError(f"still present: {xpath}")
             time.sleep(0.1)
