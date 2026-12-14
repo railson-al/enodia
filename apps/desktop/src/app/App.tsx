@@ -1,6 +1,7 @@
-import { LoaderCircle, Lock, LockOpen } from "lucide-react";
+import { LoaderCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
 import { Tooltip } from "radix-ui";
 import { useEffect } from "react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog, Toasts } from "@/components/shared/Overlays";
 import { SidebarHeader } from "@/components/shared/SidebarHeader";
 import { HostsSidebar } from "@/features/hosts/HostsSidebar";
@@ -8,11 +9,15 @@ import { IdentitiesSidebar } from "@/features/identities/IdentitiesSidebar";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { eachController } from "@/features/terminal/controller";
 import { Workspace } from "@/features/terminal/Workspace";
+import { CommandPalette } from "@/features/palette/CommandPalette";
+import { SftpPage } from "@/features/sftp/SftpPage";
+import { SnippetsSidebar } from "@/features/snippets/SnippetsSidebar";
 import { Onboarding, UnlockForm, UnlockScreen } from "@/features/vault/VaultForms";
 import { AppShell } from "@/layouts/AppShell";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
 import { usePreferences } from "@/stores/preferences";
+import { useTransfers } from "@/stores/transfers";
 import { useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import { useLayoutPersistence } from "./layout";
@@ -39,6 +44,8 @@ function useBackend() {
         if (event.type === "vault_changed") void refreshVault();
         if (event.type === "library_changed") void refresh();
       }),
+      ipc.onTransfer((transfer) => useTransfers.getState().put(transfer)),
+      ipc.onTransfersLagged(() => void useTransfers.getState().refresh()),
       ipc.onSessionState((id, state) => useWorkspace.getState().setState(id, state)),
     ];
     return () => stops.forEach((stop) => void stop.then((unlisten) => unlisten()));
@@ -66,7 +73,12 @@ function Main() {
   }
   if (vault.state === "uninitialized") return <Onboarding />;
   if (vault.state === "locked" && !hasTabs) return <UnlockScreen />;
-  return <Shell locked={vault.state === "locked"} />;
+  return (
+    <>
+      <Shell locked={vault.state === "locked"} />
+      <CommandPalette />
+    </>
+  );
 }
 
 function Shell({ locked }: { locked: boolean }) {
@@ -83,6 +95,8 @@ function Shell({ locked }: { locked: boolean }) {
           </>
         ) : view === "identities" ? (
           <IdentitiesSidebar />
+        ) : view === "snippets" ? (
+          <SnippetsSidebar />
         ) : (
           <HostsSidebar />
         )
@@ -90,6 +104,8 @@ function Shell({ locked }: { locked: boolean }) {
       status={<Status locked={locked} />}
     >
       {page === "settings" && <SettingsPage />}
+      {page === "sftp" && (locked ? <UnlockScreen /> : <SftpPage />)}
+      {page === "sync" && <EmptyState icon={RefreshCw} title="Local mode" description="Sync is not set up on this device." />}
       <div hidden={page !== null} className="h-full">
         <Workspace />
       </div>

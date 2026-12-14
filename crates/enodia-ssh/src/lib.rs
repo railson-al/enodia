@@ -1,5 +1,6 @@
 //! SSH transport: host verification, authentication, shells and channels.
 
+pub mod config;
 mod connection;
 pub mod keys;
 

@@ -35,6 +35,39 @@ pub async fn pick_file(app: &AppHandle, title: &str) -> Option<PathBuf> {
     receive.await.ok().flatten()?.into_path().ok()
 }
 
+/// Empty means the user cancelled.
+pub async fn pick_files(app: &AppHandle, title: &str) -> Vec<PathBuf> {
+    if let Some(path) = scripted() {
+        return vec![path];
+    }
+    let (send, receive) = oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title(title)
+        .pick_files(move |paths| {
+            let _ = send.send(paths);
+        });
+    let paths = receive.await.ok().flatten().unwrap_or_default();
+    paths
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .collect()
+}
+
+pub async fn pick_directory(app: &AppHandle, title: &str) -> Option<PathBuf> {
+    if let Some(path) = scripted() {
+        return path.parent().map(Path::to_owned);
+    }
+    let (send, receive) = oneshot::channel();
+    app.dialog()
+        .file()
+        .set_title(title)
+        .pick_folder(move |path| {
+            let _ = send.send(path);
+        });
+    receive.await.ok().flatten()?.into_path().ok()
+}
+
 pub async fn pick_target(app: &AppHandle, title: &str, name: &str) -> Option<PathBuf> {
     if let Some(path) = scripted() {
         return Some(path);

@@ -20,6 +20,7 @@ tauri-build = "2"
 enodia-client.workspace = true
 enodia-core.workspace = true
 enodia-session.workspace = true
+enodia-sftp.workspace = true
 enodia-vault.workspace = true
 serde.workspace = true
 tauri = "2"

@@ -91,7 +91,7 @@ export interface Preferences {
   keybindings: Record<string, string>;
 }
 
-export type SessionSource = { type: "local" } | { type: "host"; host_id: string };
+export type SessionSource = { type: "local" } | { type: "host"; host_id: string; tmux?: string };
 
 export type SessionState =
   | { status: "created" | "connecting" | "verifying_host" | "authenticating" | "connected" | "closed" }
@@ -119,3 +119,81 @@ export interface WorkspaceLayout {
 }
 
 export type ClientEvent = { type: "vault_changed" | "library_changed" | "sessions_changed" };
+
+export interface Snippet {
+  id: string;
+  title: string;
+  description: string;
+  body: string;
+  tags: string[];
+}
+
+export type ReviewReason = "multiline" | "potentially_destructive" | "control_characters";
+
+export interface TmuxSession {
+  name: string;
+  created: number;
+  attached: boolean;
+}
+
+export interface RemoteEntry {
+  name: string;
+  kind: "file" | "directory" | "symlink" | "other";
+  size: number | null;
+  modified: number | null;
+  mode: number | null;
+  usable: boolean;
+}
+
+export interface Listing {
+  path: string;
+  entries: RemoteEntry[];
+  truncated: boolean;
+}
+
+export type TransferState =
+  | { status: "queued" | "running" | "completed" | "cancelled" }
+  | { status: "failed"; error: EnodiaError };
+
+export interface Transfer {
+  id: string;
+  host_id: string;
+  direction: "download" | "upload";
+  name: string;
+  remote: string;
+  done: number;
+  total: number | null;
+  state: TransferState;
+}
+
+export interface PreviewHost {
+  alias: string;
+  address: string;
+  port: number;
+  username: string;
+  identity_file: string | null;
+  unsupported: string[];
+  duplicate: boolean;
+  problem: string | null;
+}
+
+export interface ImportPreview {
+  hosts: PreviewHost[];
+  warnings: { file: string; line: number; message: string }[];
+  includes: string[];
+  has_known_hosts: boolean;
+}
+
+export interface ImportSelection {
+  aliases: string[];
+  default_username: string;
+  keys: boolean;
+  known_hosts: boolean;
+}
+
+export interface ImportReport {
+  hosts: number;
+  keys: number;
+  known_hosts: number;
+  skipped_keys: string[];
+}

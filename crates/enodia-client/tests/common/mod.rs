@@ -69,7 +69,10 @@ pub fn draft(identity_id: Option<Uuid>) -> HostDraft {
 }
 
 pub async fn open(client: &Client, host: &Host) -> Uuid {
-    let source = SessionSource::Host { host_id: host.id };
+    let source = SessionSource::Host {
+        host_id: host.id,
+        tmux: None,
+    };
     client
         .open_session(OpenRequest {
             source,

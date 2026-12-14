@@ -92,22 +92,29 @@ export class TerminalController {
 
   /** Text as if pasted: brackets it when the shell supports that. */
   insert(text: string): void {
-    this.term.paste(text);
+    this.term.paste(withoutControls(text));
     this.focus();
   }
 
-  async connect(existing?: string): Promise<void> {
+  /** Inserts and submits. Callers must have the user's explicit consent. */
+  run(text: string): void {
+    this.insert(text.replace(/[\r\n]+$/, ""));
+    this.term.input("\r", true);
+  }
+
+  get writable(): boolean {
+    return this.sessionId !== null && useWorkspace.getState().states[this.sessionId]?.status === "connected";
+  }
+
+  async connect(): Promise<void> {
     if (this.sessionId) return ipc.sessions.reconnect(this.sessionId);
-    const { bindSession } = useWorkspace.getState();
-    const session = existing
-      ? { id: existing }
-      : await ipc.sessions.open(this.source, this.term.cols, this.term.rows);
+    const session = await ipc.sessions.open(this.source, this.term.cols, this.term.rows);
     if (this.disposed) return ipc.sessions.close(session.id);
     this.sessionId = session.id;
     // State events can overtake this reply; theirs is newer.
-    const { states, setState } = useWorkspace.getState();
-    if ("state" in session && !states[session.id]) setState(session.id, session.state);
-    bindSession(this.paneId, session.id);
+    const { states, setState, bindSession } = useWorkspace.getState();
+    if (!states[session.id]) setState(session.id, session.state);
+    bindSession(this.paneId, session.id, session.source);
     this.view = await ipc.sessions.subscribe(session.id, null, (frame) => this.receive(frame));
   }
 
@@ -161,6 +168,12 @@ export class TerminalController {
     }
     this.insert(text);
   }
+}
+
+/** Escape sequences in pasted text could end the bracketed paste early. */
+export function withoutControls(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, "");
 }
 
 function options(value: Preferences) {

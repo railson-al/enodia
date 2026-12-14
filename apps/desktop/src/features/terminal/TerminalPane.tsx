@@ -71,7 +71,7 @@ export function TerminalPane({ pane, active, visible }: Props) {
       <header className={cn("flex h-7 shrink-0 items-center gap-2 border-b border-line pr-1 pl-2 text-label", active ? "bg-raised" : "bg-surface")}>
         <StatusDot state={state} />
         <span className={cn("truncate", active ? "text-text" : "text-muted")}>{name}</span>
-        <span className="text-meta text-subtle">{pane.source.type === "local" ? "Local" : "SSH"}</span>
+        <span className="text-meta text-subtle">{pane.source.type === "local" ? "Local" : pane.source.tmux ? "tmux" : "SSH"}</span>
         <span className="flex-1" />
         <IconButton label="Split right" className="size-6" onClick={() => (focusPane(pane.id), splitPane("vertical"))}>
           <Columns2 size={14} aria-hidden />

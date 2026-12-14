@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
+import { returnFocus } from "@/components/ui/returnFocus";
 import { useDialogs } from "@/stores/dialogs";
 
 export function ConfirmDialog() {
@@ -12,7 +13,7 @@ export function ConfirmDialog() {
     <AlertDialog.Root open onOpenChange={(open) => !open && answer(false)}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-50 bg-overlay" />
-        <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-dialog border border-line bg-surface p-4 shadow-xl">
+        <AlertDialog.Content onCloseAutoFocus={returnFocus} className="fixed top-1/2 left-1/2 z-50 w-[min(440px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-dialog border border-line bg-surface p-4 shadow-xl">
           <AlertDialog.Title className="text-panel font-medium">{request.title}</AlertDialog.Title>
           <AlertDialog.Description className="mt-1 text-body text-muted">{request.description}</AlertDialog.Description>
           {request.preview !== undefined && (

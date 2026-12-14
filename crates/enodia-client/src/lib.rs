@@ -5,10 +5,13 @@
 
 mod backup;
 mod connector;
+mod files;
 mod identities;
+mod import;
 mod layout;
 mod preferences;
 mod sessions;
+mod tmux;
 mod vault;
 
 use std::{
@@ -19,14 +22,17 @@ use std::{
 };
 
 use enodia_core::{Result, library::Library, ports::RecordRepository};
-use enodia_ssh::WeakConnection;
+use enodia_ssh::{Target, WeakConnection};
 use enodia_storage::{SealedLibrary, Store};
 use enodia_vault::{KeyStore, Vault, VaultHeader};
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
+pub use files::{Direction, TransferInfo, TransferState};
+pub use import::{ImportPreview, ImportReport, ImportSelection, PreviewHost};
 pub use preferences::{Preferences, Theme};
 pub use sessions::{OpenRequest, SessionInfo, SessionSource};
+pub use tmux::TmuxSession;
 pub use vault::{VaultState, VaultStatus};
 
 /// Something the UI should refresh after.
@@ -52,7 +58,9 @@ struct Inner {
     library: Library,
     sessions: RwLock<HashMap<Uuid, Arc<sessions::Entry>>>,
     /// Live connections by host, so SFTP and monitoring can share them.
-    connections: Arc<Mutex<HashMap<Uuid, WeakConnection>>>,
+    connections: Mutex<HashMap<Uuid, (Target, WeakConnection)>>,
+    files: files::Files,
+    import: Mutex<Option<import::Pending>>,
     preferences: watch::Sender<Preferences>,
     activity: Mutex<Instant>,
     events: broadcast::Sender<ClientEvent>,
@@ -76,7 +84,9 @@ impl Client {
                 library: Library::new(repo.clone()),
                 repo,
                 sessions: RwLock::default(),
-                connections: Arc::default(),
+                connections: Mutex::default(),
+                files: files::Files::default(),
+                import: Mutex::default(),
                 preferences: watch::Sender::new(preferences),
                 activity: Mutex::new(Instant::now()),
                 events: broadcast::channel(64).0,

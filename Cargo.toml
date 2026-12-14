@@ -24,6 +24,7 @@ await_holding_lock = "deny"
 enodia-client = { path = "crates/enodia-client" }
 enodia-core = { path = "crates/enodia-core" }
 enodia-session = { path = "crates/enodia-session" }
+enodia-sftp = { path = "crates/enodia-sftp" }
 enodia-ssh = { path = "crates/enodia-ssh" }
 enodia-storage = { path = "crates/enodia-storage" }
 enodia-terminal = { path = "crates/enodia-terminal" }
@@ -35,11 +36,13 @@ base64 = "0.22"
 bytes = "1"
 chacha20poly1305 = "0.11"
 getrandom = "0.4"
+glob = "0.3"
 hkdf = "0.13"
 keyring = "4.2"
 portable-pty = "0.9"
 rand = "0.10"
 russh = "0.66"
+russh-sftp = "4.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

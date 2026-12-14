@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
+import { WorkspaceMenu } from "@/features/workspaces/WorkspaceMenu";
 import { ResizeHandle } from "@/layouts/ResizeHandle";
 import { leaves, useWorkspace, type Pane, type Tab } from "@/stores/workspace";
 import { closeTab } from "./actions";
@@ -128,6 +129,7 @@ function TabBar() {
       <IconButton label="New local terminal" className="mx-0.5 self-center" onClick={() => openTab("Local", { type: "local" })}>
         <Plus size={16} aria-hidden />
       </IconButton>
+      <WorkspaceMenu />
     </div>
   );
 }

@@ -111,6 +111,7 @@ impl Client {
         self.inner.vault.lock();
         if self.preferences().close_sessions_on_lock {
             self.close_all_sessions();
+            self.close_all_files();
         }
         self.emit(ClientEvent::VaultChanged);
     }

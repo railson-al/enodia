@@ -45,7 +45,7 @@ interface WorkspaceState {
   focusPane: (paneId: string) => void;
   cyclePane: (step: 1 | -1) => void;
   setRatio: (splitId: string, ratio: number) => void;
-  bindSession: (paneId: string, sessionId: string) => void;
+  bindSession: (paneId: string, sessionId: string, source?: SessionSource) => void;
   setState: (sessionId: string, state: SessionState) => void;
   restore: (layout: WorkspaceLayout, autoConnect: boolean) => void;
 }
@@ -147,7 +147,8 @@ export const useWorkspace = create<WorkspaceState>((set) => {
       editActive((tab) => {
         const source = leaves(tab.root).find((l) => l.id === tab.activePane)?.source;
         if (!source) return tab;
-        const added = leaf(source);
+        // A split is a new session, not a second view of the same tmux one.
+        const added = leaf(source.type === "host" ? { type: "host", host_id: source.host_id } : source);
         const root = update(tab.root, tab.activePane, (pane) => ({
           type: "split", id: newId(), direction, ratio: 0.5, first: pane, second: added,
         }));
@@ -179,7 +180,17 @@ export const useWorkspace = create<WorkspaceState>((set) => {
         ...tab,
         root: update(tab.root, splitId, (pane) => (pane.type === "split" ? { ...pane, ratio: clampRatio(ratio) } : pane)),
       })),
-    bindSession: (paneId, sessionId) => set((s) => ({ sessions: { ...s.sessions, [paneId]: sessionId } })),
+    bindSession: (paneId, sessionId, source) =>
+      set((s) => ({
+        sessions: { ...s.sessions, [paneId]: sessionId },
+        // Keeps the tmux name Rust chose, so a restored pane can attach again.
+        tabs: source
+          ? s.tabs.map((tab) => {
+              const root = update(tab.root, paneId, (pane) => (pane.type === "leaf" ? { ...pane, source } : pane));
+              return root === tab.root ? tab : { ...tab, root };
+            })
+          : s.tabs,
+      })),
     setState: (sessionId, state) =>
       set((s) => {
         if (state.status !== "closed") return { states: { ...s.states, [sessionId]: state } };

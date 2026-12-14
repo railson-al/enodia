@@ -147,3 +147,17 @@ class App:
 
     def __exit__(self, *_):
         self.close()
+
+
+def screen_text(app):
+    # xterm's DOM renderer keeps the visible rows as text.
+    return app.js("return [...document.querySelectorAll('.xterm-rows')].filter(e=>e.offsetParent)"
+                  ".map(e=>[...e.children].map(r=>r.textContent).join('\\n')).join('\\n---\\n')")
+
+
+def wait_text(app, text, timeout=20):
+    deadline = time.monotonic() + timeout
+    while text not in screen_text(app).replace("\xa0", " "):
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{text!r} not on screen:\n{screen_text(app)}\n{app.js('return document.body.innerText')}")
+        time.sleep(0.1)

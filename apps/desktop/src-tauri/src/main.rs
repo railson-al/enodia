@@ -5,6 +5,7 @@
 
 mod commands;
 mod files;
+mod sftp;
 mod terminal;
 
 use std::sync::Arc;
@@ -42,6 +43,23 @@ fn main() {
                     }
                 }
             });
+            let mut transfers = client.transfer_events();
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                use tokio::sync::broadcast::error::RecvError;
+                loop {
+                    match transfers.recv().await {
+                        Ok(info) => {
+                            let _ = handle.emit("transfer", info);
+                        }
+                        // The view reads the full list again.
+                        Err(RecvError::Lagged(_)) => {
+                            let _ = handle.emit("transfers-lagged", ());
+                        }
+                        Err(RecvError::Closed) => return,
+                    }
+                }
+            });
             app.manage(client);
             app.manage(terminal::Views::default());
             Ok(())
@@ -74,6 +92,30 @@ fn main() {
             commands::known_host_forget,
             commands::layout_load,
             commands::layout_save,
+            commands::snippet_list,
+            commands::snippet_save,
+            commands::snippet_delete,
+            commands::snippet_review,
+            commands::workspace_list,
+            commands::workspace_save,
+            commands::workspace_delete,
+            commands::tmux_list,
+            commands::tmux_end,
+            sftp::sftp_open,
+            sftp::sftp_close,
+            sftp::sftp_list,
+            sftp::sftp_create_directory,
+            sftp::sftp_rename,
+            sftp::sftp_delete,
+            sftp::sftp_upload,
+            sftp::sftp_download,
+            sftp::transfer_list,
+            sftp::transfer_cancel,
+            sftp::transfer_retry,
+            sftp::transfer_clear,
+            sftp::openssh_preview,
+            sftp::openssh_includes,
+            sftp::openssh_import,
             files::identity_pick_key,
             files::identity_export,
             files::backup_export,

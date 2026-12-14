@@ -6,24 +6,10 @@ import os
 import tempfile
 import time
 
-from driver import App
+from driver import App, wait_text
 
 PORT = os.environ["ENODIA_TEST_SSH_PORT"]
 MASTER = "fixture master"
-
-
-def screen_text(app):
-    # xterm's DOM renderer keeps the visible rows as text.
-    return app.js("return [...document.querySelectorAll('.xterm-rows')].filter(e=>e.offsetParent)"
-                  ".map(e=>[...e.children].map(r=>r.textContent).join('\\n')).join('\\n---\\n')")
-
-
-def wait_text(app, text, timeout=20):
-    deadline = time.monotonic() + timeout
-    while text not in screen_text(app).replace("\xa0", " "):
-        if time.monotonic() > deadline:
-            raise AssertionError(f"{text!r} not on screen:\n{screen_text(app)}\n{app.js('return document.body.innerText')}")
-        time.sleep(0.1)
 
 
 home = tempfile.mkdtemp(prefix="enodia-native-")

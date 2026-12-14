@@ -78,6 +78,46 @@ export const ipc = {
     trust: (details: T.HostKeyDetails) => call<undefined>("known_host_trust", { details }),
     forget: (id: string) => call<undefined>("known_host_forget", { id }),
   },
+  snippets: {
+    list: () => call<T.Snippet[]>("snippet_list"),
+    save: (snippet: T.Snippet) => call<T.Snippet>("snippet_save", { snippet }),
+    remove: (id: string) => call<undefined>("snippet_delete", { id }),
+    review: (body: string) => call<T.ReviewReason[]>("snippet_review", { body }),
+  },
+  workspaces: {
+    list: () => call<T.WorkspaceLayout[]>("workspace_list"),
+    save: (layout: T.WorkspaceLayout) => call<undefined>("workspace_save", { layout }),
+    remove: (id: string) => call<undefined>("workspace_delete", { id }),
+  },
+  tmux: {
+    list: (hostId: string, password: string | null) => call<T.TmuxSession[]>("tmux_list", { hostId, password }),
+    end: (hostId: string, name: string) => call<undefined>("tmux_end", { hostId, name }),
+  },
+  sftp: {
+    open: (hostId: string, password: string | null) => call<undefined>("sftp_open", { hostId, password }),
+    close: (hostId: string) => call<undefined>("sftp_close", { hostId }),
+    list: (hostId: string, path: string | null) => call<T.Listing>("sftp_list", { hostId, path }),
+    createDirectory: (hostId: string, directory: string, name: string) =>
+      call<undefined>("sftp_create_directory", { hostId, directory, name }),
+    rename: (hostId: string, directory: string, from: string, to: string) =>
+      call<undefined>("sftp_rename", { hostId, directory, from, to }),
+    remove: (hostId: string, directory: string, name: string) =>
+      call<undefined>("sftp_delete", { hostId, directory, name }),
+    upload: (hostId: string, directory: string) => call<number>("sftp_upload", { hostId, directory }),
+    download: (hostId: string, directory: string, names: string[]) =>
+      call<number>("sftp_download", { hostId, directory, names }),
+  },
+  transfers: {
+    list: () => call<T.Transfer[]>("transfer_list"),
+    cancel: (id: string) => call<undefined>("transfer_cancel", { id }),
+    retry: (id: string, overwrite: boolean) => call<undefined>("transfer_retry", { id, overwrite }),
+    clear: () => call<undefined>("transfer_clear"),
+  },
+  openssh: {
+    preview: (choose: boolean) => call<T.ImportPreview | null>("openssh_preview", { choose }),
+    includes: () => call<T.ImportPreview>("openssh_includes"),
+    import: (selection: T.ImportSelection) => call<T.ImportReport>("openssh_import", { selection }),
+  },
   layout: {
     load: () => call<T.WorkspaceLayout | null>("layout_load"),
     save: (layout: T.WorkspaceLayout) => call<undefined>("layout_save", { layout }),
@@ -106,6 +146,9 @@ export const ipc = {
   },
   onClientEvent: (handler: (event: T.ClientEvent) => void) =>
     listen<T.ClientEvent>("client-event", ({ payload }) => handler(payload)),
+  onTransfer: (handler: (transfer: T.Transfer) => void) =>
+    listen<T.Transfer>("transfer", ({ payload }) => handler(payload)),
+  onTransfersLagged: (handler: () => void) => listen("transfers-lagged", handler),
   onSessionState: (handler: (id: string, state: T.SessionState) => void) =>
     listen<{ id: string; state: T.SessionState }>("session-state", ({ payload }) =>
       handler(payload.id, payload.state),

@@ -1,7 +1,7 @@
-use enodia_client::{Client, ClientEvent, Preferences, VaultStatus};
+use enodia_client::{Client, ClientEvent, Preferences, TmuxSession, VaultStatus};
 use enodia_core::{
     Result,
-    domain::{Group, Host, HostDraft, IdentitySummary, KnownHost, WorkspaceLayout},
+    domain::{Group, Host, HostDraft, IdentitySummary, KnownHost, Snippet, WorkspaceLayout},
     error::HostKeyDetails,
 };
 use tauri::State;
@@ -177,4 +177,56 @@ pub async fn layout_load(app: App<'_>) -> Result<Option<WorkspaceLayout>> {
 #[tauri::command]
 pub async fn layout_save(app: App<'_>, layout: WorkspaceLayout) -> Result<()> {
     app.save_layout(&layout).await
+}
+
+#[tauri::command]
+pub async fn snippet_list(app: App<'_>) -> Result<Vec<Snippet>> {
+    app.library().snippets().await
+}
+
+#[tauri::command]
+pub async fn snippet_save(app: App<'_>, snippet: Snippet) -> Result<Snippet> {
+    changed(&app, app.library().save_snippet(snippet).await)
+}
+
+#[tauri::command]
+pub async fn snippet_delete(app: App<'_>, id: Uuid) -> Result<()> {
+    changed(&app, app.library().delete_snippet(id).await)
+}
+
+/// Why a text needs an explicit review before it runs.
+#[tauri::command]
+pub fn snippet_review(body: String) -> Vec<&'static str> {
+    Snippet::review_reasons(&body)
+}
+
+#[tauri::command]
+pub async fn workspace_list(app: App<'_>) -> Result<Vec<WorkspaceLayout>> {
+    app.library().workspaces().await
+}
+
+#[tauri::command]
+pub async fn workspace_save(app: App<'_>, layout: WorkspaceLayout) -> Result<()> {
+    changed(&app, app.library().save_workspace(layout).await)
+}
+
+#[tauri::command]
+pub async fn workspace_delete(app: App<'_>, id: Uuid) -> Result<()> {
+    changed(&app, app.library().delete_workspace(id).await)
+}
+
+#[tauri::command]
+pub async fn tmux_list(
+    app: App<'_>,
+    host_id: Uuid,
+    password: Option<Secret>,
+) -> Result<Vec<TmuxSession>> {
+    app.touch();
+    app.tmux_sessions(host_id, password).await
+}
+
+#[tauri::command]
+pub async fn tmux_end(app: App<'_>, host_id: Uuid, name: String) -> Result<()> {
+    app.touch();
+    app.end_tmux_session(host_id, &name).await
 }

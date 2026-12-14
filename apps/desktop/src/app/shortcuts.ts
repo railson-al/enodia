@@ -17,7 +17,7 @@ export function perform(action: Action): void {
   const pane = activeLeaf(workspace);
   switch (action) {
     case "palette":
-      return;
+      return useUi.setState({ paletteOpen: true });
     case "new-terminal":
       useUi.setState({ view: "hosts" });
       return workspace.openTab("Local", { type: "local" });

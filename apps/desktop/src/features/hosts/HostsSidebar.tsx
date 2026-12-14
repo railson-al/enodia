@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Folder, FolderPlus, Plus, Server, SquareTerminal } from "lucide-react";
+import { ChevronDown, ChevronRight, FileDown, Folder, FolderPlus, Plus, Server, SquareTerminal } from "lucide-react";
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchInput, SidebarHeader } from "@/components/shared/SidebarHeader";
@@ -8,15 +8,20 @@ import { ActionMenu } from "@/components/ui/Menu";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
+import { useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import type { Group, Host } from "@/types";
 import { GroupDialog } from "./GroupDialog";
 import { HostDialog } from "./HostDialog";
+import { ImportDialog } from "./ImportDialog";
+import { TmuxDialog } from "./TmuxDialog";
 import { buildRows, type Row } from "./tree";
 
 type Editing =
   | { type: "host"; host?: Host; groupId?: string }
   | { type: "group"; group?: Group }
+  | { type: "import" }
+  | { type: "tmux"; host: Host }
   | null;
 
 export const HOST_SEARCH_LABEL = "Search hosts";
@@ -99,6 +104,9 @@ export function HostsSidebar() {
         <IconButton label="New local terminal" onClick={() => openTab("Local", { type: "local" })}>
           <SquareTerminal size={16} aria-hidden />
         </IconButton>
+        <IconButton label="Import SSH config" onClick={() => setEditing({ type: "import" })}>
+          <FileDown size={16} aria-hidden />
+        </IconButton>
         <IconButton label="New group" onClick={() => setEditing({ type: "group" })}>
           <FolderPlus size={16} aria-hidden />
         </IconButton>
@@ -111,10 +119,11 @@ export function HostsSidebar() {
         query ? (
           <EmptyState icon={Server} title="No matching hosts" />
         ) : (
-          <EmptyState icon={Server} title="No hosts yet" description="Add a host to open your first session.">
+          <EmptyState icon={Server} title="No hosts yet" description="Add a host or import your SSH config.">
             <Button variant="primary" onClick={() => setEditing({ type: "host" })}>
               Add host
             </Button>
+            <Button onClick={() => setEditing({ type: "import" })}>Import</Button>
           </EmptyState>
         )
       ) : (
@@ -174,6 +183,10 @@ export function HostsSidebar() {
                       className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100"
                       items={[
                         { label: "Connect", onSelect: () => connect(row.host) },
+                        { label: "Browse files", onSelect: () => useUi.setState({ view: "sftp", filesHost: row.host.id }) },
+                        ...(row.host.session_mode === "tmux"
+                          ? [{ label: "tmux sessions…", onSelect: () => setEditing({ type: "tmux", host: row.host }) }]
+                          : []),
                         { label: "Edit", onSelect: () => setEditing({ type: "host", host: row.host }) },
                         { label: "Duplicate", onSelect: () => void report(ipc.hosts.duplicate(row.host.id)) },
                         { label: "Move up", onSelect: () => move(row.host, -1) },
@@ -191,6 +204,8 @@ export function HostsSidebar() {
       {editing?.type === "host" && (
         <HostDialog host={editing.host} groupId={editing.groupId} onClose={() => setEditing(null)} />
       )}
+      {editing?.type === "import" && <ImportDialog onClose={() => setEditing(null)} />}
+      {editing?.type === "tmux" && <TmuxDialog host={editing.host} onClose={() => setEditing(null)} />}
       {editing?.type === "group" && <GroupDialog group={editing.group} onClose={() => setEditing(null)} />}
     </>
   );

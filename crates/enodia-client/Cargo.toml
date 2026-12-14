@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 enodia-core.workspace = true
 enodia-session.workspace = true
+enodia-sftp.workspace = true
 enodia-ssh.workspace = true
 enodia-storage.workspace = true
 enodia-terminal.workspace = true

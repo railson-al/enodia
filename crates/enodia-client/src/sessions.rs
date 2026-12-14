@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use enodia_core::{
     Error, Result,
-    domain::{Credential, HostDraft, Identity},
+    domain::{Credential, HostDraft, Identity, SessionMode},
 };
 use enodia_session::{Connector, Session, SessionConfig, SessionState, Size};
 use serde::{Deserialize, Serialize};
@@ -12,18 +12,24 @@ use zeroize::Zeroizing;
 use crate::{
     Client, ClientEvent,
     connector::{HostConnector, LocalConnector},
+    tmux::{self, TmuxTarget},
 };
 
 const MAX_SESSIONS: usize = 100;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SessionSource {
     Local,
-    Host { host_id: Uuid },
+    Host {
+        host_id: Uuid,
+        /// tmux session to attach to. Chosen by Enodia, never by the user.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tmux: Option<String>,
+    },
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct OpenRequest {
     pub source: SessionSource,
     pub cols: u16,
@@ -50,7 +56,7 @@ impl Entry {
         SessionInfo {
             id: self.session.id,
             title: self.title.clone(),
-            source: self.source,
+            source: self.source.clone(),
             state: self.session.state(),
         }
     }
@@ -73,19 +79,27 @@ impl Client {
             cols: request.cols.max(1),
             rows: request.rows.max(1),
         };
-        let (title, connector, host): (_, Arc<dyn Connector>, _) = match request.source {
+        let mut source = request.source;
+        let (title, connector, host): (_, Arc<dyn Connector>, _) = match &mut source {
             SessionSource::Local => {
                 let shell = self.preferences().shell;
                 ("Local".to_owned(), Arc::new(LocalConnector { shell }), None)
             }
-            SessionSource::Host { host_id } => {
-                let title = self.library().host(host_id).await?.name;
+            SessionSource::Host { host_id, tmux } => {
+                let host = self.library().host(*host_id).await?;
+                let existing = tmux.is_some();
+                if let Some(name) = tmux {
+                    tmux::validate(name)?;
+                } else if host.session_mode == SessionMode::Tmux {
+                    *tmux = Some(tmux::new_name());
+                }
                 let connector = Arc::new(HostConnector {
                     client: Arc::downgrade(&self.inner),
-                    host_id,
+                    host_id: *host_id,
+                    tmux: tmux.clone().map(|name| TmuxTarget::new(name, existing)),
                     password: Mutex::default(),
                 });
-                (title, connector.clone(), Some(connector))
+                (host.name, connector.clone(), Some(connector))
             }
         };
         let config = SessionConfig {
@@ -107,7 +121,7 @@ impl Client {
         let entry = Arc::new(Entry {
             session,
             title,
-            source: request.source,
+            source,
             host,
         });
         let info = entry.info();

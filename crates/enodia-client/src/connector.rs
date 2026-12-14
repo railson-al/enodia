@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::{Client, ClientEvent, Inner};
+use crate::{Client, ClientEvent, Inner, tmux::TmuxTarget};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -34,6 +34,7 @@ pub(crate) struct HostConnector {
     /// Weak, because the client owns the session that owns this connector.
     pub client: Weak<Inner>,
     pub host_id: Uuid,
+    pub tmux: Option<TmuxTarget>,
     /// Password typed for this session only. Never stored.
     pub password: Mutex<Option<Zeroizing<String>>>,
 }
@@ -56,7 +57,18 @@ impl Connector for HostConnector {
             .clone();
         let on_stage = Box::new(move |stage| report(&progress, stage));
         let connection = client.dial(&host, typed, cancel, on_stage).await?;
-        connection.open_shell(size.cols, size.rows, None).await
+        match &self.tmux {
+            Some(tmux) => tmux.open(&connection, size).await,
+            None => connection.open_shell(size.cols, size.rows, None).await,
+        }
+    }
+}
+
+fn target(host: &Host) -> Target {
+    Target {
+        address: host.address.clone(),
+        port: host.port,
+        username: host.username.clone(),
     }
 }
 
@@ -85,12 +97,9 @@ impl Client {
         cancel: CancellationToken,
         on_stage: Box<dyn Fn(Stage) + Send + Sync>,
     ) -> Result<SshConnection> {
+        let target = target(host);
         let options = ConnectOptions {
-            target: Target {
-                address: host.address.clone(),
-                port: host.port,
-                username: host.username.clone(),
-            },
+            target: target.clone(),
             trusted_key: self
                 .library()
                 .known_host(&host.address, host.port)
@@ -106,8 +115,34 @@ impl Client {
             .connections
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(host.id, connection.downgrade());
+            .insert(host.id, (target, connection.downgrade()));
         Ok(connection)
+    }
+
+    /// A live connection to the host, or a new one. Fails like a session does,
+    /// including when the host key needs review.
+    pub(crate) async fn connection(
+        &self,
+        host_id: Uuid,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<SshConnection> {
+        let host = self.library().host(host_id).await?;
+        let live = self
+            .inner
+            .connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&host_id)
+            // An edited host must not reuse a connection to the old address.
+            .filter(|(to, _)| *to == target(&host))
+            .and_then(|(_, connection)| connection.upgrade());
+        match live {
+            Some(connection) => Ok(connection),
+            None => {
+                self.dial(&host, password, CancellationToken::new(), Box::new(|_| {}))
+                    .await
+            }
+        }
     }
 
     async fn credentials(&self, host: &Host, typed: Option<Zeroizing<String>>) -> Result<Auth> {

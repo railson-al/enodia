@@ -70,6 +70,16 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
           ]}
         />
         <SelectField
+          label="Session"
+          hint={draft.session_mode === "tmux" ? "Keeps running on the host after you disconnect. tmux must be installed there." : undefined}
+          value={draft.session_mode}
+          onChange={(mode) => set({ session_mode: mode as HostDraft["session_mode"] })}
+          options={[
+            { value: "direct", label: "Direct SSH" },
+            { value: "tmux", label: "Direct SSH with tmux" },
+          ]}
+        />
+        <SelectField
           label="Group"
           value={draft.group_id ?? NONE}
           onChange={(id) => set({ group_id: id || null })}

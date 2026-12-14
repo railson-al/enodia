@@ -12,7 +12,7 @@ export function mockBackend(replies: Record<string, unknown> = {}) {
   const calls = vi.fn<(command: string, args: unknown) => void>();
   const defaults: Record<string, unknown> = {
     vault_status: UNLOCKED, preferences_get: DEFAULTS, layout_load: null,
-    host_list: [], group_list: [], identity_list: [], known_host_list: [], snippet_list: [],
+    host_list: [], group_list: [], identity_list: [], known_host_list: [], snippet_list: [], workspace_list: [], transfer_list: [],
   };
   mockIPC(
     (command, args) => {
