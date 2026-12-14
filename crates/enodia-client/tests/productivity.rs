@@ -344,3 +344,54 @@ async fn openssh_import_is_selective_and_stores_keys_in_the_vault() {
     assert_eq!(hosts[0].identity_id, hosts[1].identity_id);
     assert_eq!(hosts[2].username, "me");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs scripts/with-openssh.sh"]
+async fn metrics_use_the_open_connection_and_leave_the_terminal_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let identity = client
+        .add_password("p".into(), secret(PASSWORD))
+        .await
+        .unwrap();
+    let host = client
+        .library()
+        .save_host(draft(Some(identity.id)))
+        .await
+        .unwrap();
+    let error = client.host_metrics(host.id).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::Disconnected);
+
+    let session = connect(&client, &host).await;
+    let first = client.host_metrics(host.id).await.unwrap();
+    assert!(first.metrics.cpu_percent.is_none());
+    assert!(first.ssh_rtt_ms.unwrap() > 0.0);
+    let memory = first.metrics.memory.unwrap();
+    assert!(memory.used > 0 && memory.used < memory.total);
+    assert!(first.metrics.uptime_seconds.unwrap() > 0);
+    assert_eq!(first.metrics.disks[0].mount, "/");
+    // Too soon: the same reading again.
+    let again = client.host_metrics(host.id).await.unwrap();
+    assert_eq!(again.metrics, first.metrics);
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let second = client.host_metrics(host.id).await.unwrap();
+    let busy = second.metrics.cpu_percent.unwrap();
+    assert!((0.0..=100.0).contains(&busy));
+    // The host itself says the same.
+    let command = "echo =$(awk '/^MemTotal/{print $2*1024}' /proc/meminfo)+$(df -Pk / | awk 'NR==2{print $2*1024}')=";
+    let root = second.metrics.disks[0].usage.total;
+    let expected = format!("={}+{root}=", memory.total);
+    run(&client, session, command, &expected).await;
+    // Nothing of it was typed into the shell.
+    let output = run(&client, session, "echo only-$((40+2))", "only-42").await;
+    assert!(!output.contains("@memory"), "{output}");
+
+    client.close_session(session);
+    for _ in 0..100 {
+        if client.host_metrics(host.id).await.is_err() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("metrics must not keep a connection open");
+}

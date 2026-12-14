@@ -6,7 +6,7 @@ import { HostDialog } from "@/features/hosts/HostDialog";
 import { useLibrary } from "@/stores/library";
 import { syncLabel, useSync } from "@/stores/sync";
 import { mockBackend, UNLOCKED } from "@/test/backend";
-import type { Conflict, SyncOverview } from "@/types";
+import type { Conflict, PeerInfo, SyncOverview } from "@/types";
 import { SyncPage } from "./SyncPage";
 import { Tooltip } from "radix-ui";
 
@@ -15,7 +15,7 @@ const SERVER = {
   waiting: 0, rewound: false, relay: false, managed_sessions: false,
 };
 const OVERVIEW: SyncOverview = {
-  enabled: true, revoked: false, conflicts: 0, server: SERVER,
+  enabled: true, revoked: false, conflicts: 0, server: SERVER, peers: null,
   devices: [
     { id: "a", name: "Laptop", is_this: true, revoked: false },
     { id: "b", name: "Desktop", is_this: false, revoked: false },
@@ -114,4 +114,36 @@ test("the status bar names what needs attention", () => {
   expect(syncLabel(OVERVIEW)).toBe("Synced");
   expect(syncLabel({ ...OVERVIEW, conflicts: 2 })).toBe("2 sync conflicts");
   expect(syncLabel({ ...OVERVIEW, revoked: true })).toBe("This device was revoked");
+});
+
+const PEER: PeerInfo = {
+  id: "b", address: "", unknown: false, connected: false, syncing: false, error: null, last_synced_at: null, rejected: 0, waiting: 0,
+};
+const direct = (peer: Partial<PeerInfo>): SyncOverview => ({
+  ...OVERVIEW, server: null,
+  peers: { listening: true, error: null, address: "192.168.0.10:41000", relay: null, peers: [{ ...PEER, ...peer }] },
+});
+
+test("devices can sync without any server", async () => {
+  const calls = mockBackend();
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: "Sync without a server…" }));
+  await userEvent.type(screen.getByLabelText("Name of this device"), "Laptop");
+  await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+  expect(calls).toHaveBeenCalledWith("peers_enable", { deviceName: "Laptop" });
+});
+
+test("an unreachable peer is explained and can get an address", async () => {
+  const overview = direct({ error: { code: "unreachable", message: "Peer unreachable.", retryable: true } });
+  const calls = mockBackend({ sync_overview: overview });
+  expect(syncLabel(overview)).toBe("Devices unreachable");
+  expect(syncLabel(direct({ connected: true }))).toBe("1 of 1 devices connected");
+  show();
+  expect(await screen.findByText("Peer unreachable. Local changes are saved and will sync when connected.")).toBeTruthy();
+  expect(screen.getByText("192.168.0.10:41000")).toBeTruthy();
+  expect(screen.getByText(/None is used by default/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Address of Desktop" }));
+  await userEvent.type(screen.getByLabelText("Address"), "10.0.0.2:41000");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(calls).toHaveBeenCalledWith("peer_address", { id: "b", address: "10.0.0.2:41000" });
 });

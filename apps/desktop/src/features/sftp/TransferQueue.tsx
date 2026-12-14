@@ -9,17 +9,17 @@ import { formatSize } from "./format";
 
 const report = (work: Promise<unknown>) => work.catch((error: unknown) => notify(toError(error).message, "error"));
 
-export function TransferQueue() {
+export function TransferQueue({ embedded = false }: { embedded?: boolean }) {
   const byId = useTransfers((s) => s.byId);
   const clear = useTransfers((s) => s.clear);
   const transfers = useMemo(
     () => Object.values(byId).sort((a, b) => Number(isActive(b)) - Number(isActive(a))),
     [byId],
   );
-  if (transfers.length === 0) return null;
+  if (transfers.length === 0) return embedded ? <p className="p-3 text-body text-muted">No transfers in this session.</p> : null;
   const active = transfers.filter(isActive).length;
   return (
-    <section aria-label="Transfers" className="flex max-h-48 shrink-0 flex-col border-t border-line bg-surface">
+    <section aria-label="Transfers" className={embedded ? "flex h-full flex-col" : "flex max-h-48 shrink-0 flex-col border-t border-line bg-surface"}>
       <header className="flex h-8 shrink-0 items-center justify-between px-3">
         <h2 className="text-label font-medium">Transfers {active > 0 && `(${active} active)`}</h2>
         <Button variant="ghost" disabled={active === transfers.length} onClick={() => void report(clear())}>

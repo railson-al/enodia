@@ -1,4 +1,4 @@
-//! Sync with the user's server: setup, pairing, the background loop and what
+//! Sync with the user's server or other devices: setup, pairing, the background loop and what
 //! the UI shows about them.
 
 use std::{
@@ -10,10 +10,11 @@ use enodia_core::{
     Error, ErrorCode, Result,
     domain::{Credential, Group, Host, Identity, KnownHost, RecordKind, Snippet, WorkspaceLayout},
 };
+use enodia_p2p::{Address, PairingHost, pairing_connect};
 use enodia_protocol::api::ServerInfo;
 use enodia_sync::{
     Conflict, DeviceIdentity, SyncEngine, SyncReport,
-    pairing::{self, PairingCode},
+    pairing::{self, Channel, PairingCode, Request},
 };
 use serde::Serialize;
 use tokio::sync::{broadcast, oneshot};
@@ -23,6 +24,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     Client, ClientEvent, Inner,
+    peers::{Hold, PeersStatus},
     server::{Http, Mailbox, ServerClient},
 };
 
@@ -32,6 +34,9 @@ const SERVER_CONTEXT: &str = "enodia/setting/v1/sync_server";
 const REMOTE: &str = "server";
 /// Same as the life of a mailbox on the server.
 const CODE_LIFE: Duration = Duration::from_secs(600);
+/// Failed handshakes before an invitation without a server gives up.
+const ATTEMPTS: usize = 20;
+const HANDSHAKE: Duration = Duration::from_secs(15);
 const MIN_RETRY: Duration = Duration::from_secs(5);
 const MAX_RETRY: Duration = Duration::from_secs(300);
 
@@ -63,6 +68,8 @@ pub struct SyncOverview {
     pub revoked: bool,
     pub devices: Vec<DeviceInfo>,
     pub server: Option<ServerStatus>,
+    /// Direct sync with the other devices, if it is on.
+    pub peers: Option<PeersStatus>,
     pub conflicts: usize,
 }
 
@@ -100,7 +107,7 @@ pub enum PairingState {
     Starting,
     /// Inviting: the other device must enter the address and this code.
     Waiting {
-        url: String,
+        address: String,
         code: String,
     },
     /// Both screens must show the same short code.
@@ -152,7 +159,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs())
@@ -220,7 +227,16 @@ impl Client {
         let engine = self.engine().status().await?;
         let status = lock(&self.inner.sync.status).clone();
         let info = status.info;
+        let others: Vec<Uuid> = engine
+            .iter()
+            .flat_map(|engine| {
+                let members = engine.members.iter();
+                members.filter(|m| m.revoked.is_none() && m.device.id != engine.device_id)
+            })
+            .map(|member| member.device.id)
+            .collect();
         Ok(SyncOverview {
+            peers: self.peers_status(&others).await?,
             enabled: engine.is_some(),
             revoked: engine.as_ref().is_some_and(|s| s.revoked),
             devices: engine.map_or_else(Vec::new, |engine| {
@@ -293,6 +309,7 @@ impl Client {
             let leave = server.revoke(identity.id);
             let _ = tokio::time::timeout(Duration::from_secs(5), leave).await;
         }
+        self.peers_disable().await?;
         self.engine().disable().await?;
         self.inner.store.delete_setting(SERVER).await?;
         self.inner.sync.forget_server();
@@ -303,6 +320,15 @@ impl Client {
 
     /// Exchanges changes now and reports the outcome.
     pub async fn sync_now(&self) -> Result<()> {
+        // Wakes the tasks that follow the other devices.
+        self.emit(ClientEvent::SyncRequested);
+        if self.server_url().await?.is_none() && self.peers_config().await?.is_some() {
+            return Ok(());
+        }
+        self.sync_server().await
+    }
+
+    async fn sync_server(&self) -> Result<()> {
         let _running = self.inner.sync.running.lock().await;
         lock(&self.inner.sync.status).syncing = true;
         self.emit(ClientEvent::SyncChanged);
@@ -327,9 +353,7 @@ impl Client {
         drop(status);
         self.emit(ClientEvent::SyncChanged);
         let report = outcome?;
-        if report.received.applied > 0 {
-            self.emit(ClientEvent::LibraryChanged);
-        }
+        self.spread(&report.received);
         Ok(())
     }
 
@@ -373,8 +397,9 @@ impl Client {
         self.engine().revoke(id).await?;
         // Other devices keep trusting it until they hear from this one.
         if self.server_url().await?.is_some() {
-            let _ = self.sync_now().await;
+            let _ = self.sync_server().await;
         }
+        self.emit(ClientEvent::SyncRequested);
         self.emit(ClientEvent::SyncChanged);
         Ok(())
     }
@@ -449,6 +474,87 @@ impl Client {
 
     /// Shows a one-use code and waits for the device that enters it.
     pub async fn pairing_invite(&self) -> Result<()> {
+        if self.server_url().await?.is_some() {
+            return self.invite_by_server().await;
+        }
+        let config = self.peers_config().await?.ok_or_else(no_server)?;
+        let relay = config.relay()?;
+        let client = self.clone();
+        self.run_pairing(async move {
+            let cancel = lock(&client.inner.sync.pairing).cancel.clone();
+            let code = PairingCode::generate()?;
+            let hold = client.hold_node().await;
+            let host = PairingHost::open(&code, config.port, relay).await?;
+            let host = ClosePairing(Some((host, hold)));
+            client.show_code(&cancel, host.address(), &code);
+            let mut attempts = 0;
+            let (request, end) = loop {
+                let channel = host.accept().await?;
+                let end = channel.connection();
+                let shake = pairing::invite(&code, channel);
+                if let Ok(Ok(request)) = tokio::time::timeout(HANDSHAKE, shake).await {
+                    break (request, end);
+                }
+                attempts += 1;
+                if attempts == ATTEMPTS {
+                    return Err(Error::new(
+                        ErrorCode::AuthenticationFailed,
+                        "Pairing failed. Start again with a new code.",
+                    ));
+                }
+            };
+            let request = match client.ask(&cancel, request).await {
+                Ok(request) => request,
+                Err(error) => {
+                    end.delivered().await;
+                    return Err(error);
+                }
+            };
+            let welcome = client
+                .engine()
+                .add_device(request.device.clone(), &request.name)
+                .await?;
+            request.accept(&welcome).await?;
+            end.delivered().await;
+            Ok(())
+        });
+        Ok(())
+    }
+
+    fn show_code(&self, cancel: &CancellationToken, address: String, code: &PairingCode) {
+        self.set_pairing(
+            cancel,
+            PairingState::Waiting {
+                address,
+                code: code.reveal().to_string(),
+            },
+        );
+    }
+
+    /// Waits until the user compared the short codes. Tells the other device
+    /// if they refuse.
+    async fn ask<C: Channel>(
+        &self,
+        cancel: &CancellationToken,
+        request: Request<C>,
+    ) -> Result<Request<C>> {
+        let (decision, answer) = oneshot::channel();
+        lock(&self.inner.sync.pairing).decision = Some(decision);
+        self.set_pairing(
+            cancel,
+            PairingState::Compare {
+                short_code: request.short_code.clone(),
+                device: Some(request.name.clone()),
+            },
+        );
+        if answer.await.unwrap_or(false) {
+            return Ok(request);
+        }
+        request.refuse().await?;
+        Err(Error::new(ErrorCode::Cancelled, "You refused this device."))
+    }
+
+    async fn invite_by_server(&self) -> Result<()> {
         let server = self.server().await?;
         let client = self.clone();
         self.run_pairing(async move {
@@ -457,70 +563,78 @@ impl Client {
             let id = code.mailbox()?;
             server.open_mailbox(&id).await?;
             let closing = CloseMailbox(Some((server.clone(), id.clone())));
-            client.set_pairing(
-                &cancel,
-                PairingState::Waiting {
-                    url: server.url().to_owned(),
-                    code: code.reveal().to_string(),
-                },
-            );
+            client.show_code(&cancel, server.url().to_owned(), &code);
             let request = pairing::invite(&code, server.mailbox(id)).await?;
-            let (decision, answer) = oneshot::channel();
-            lock(&client.inner.sync.pairing).decision = Some(decision);
-            client.set_pairing(
-                &cancel,
-                PairingState::Compare {
-                    short_code: request.short_code.clone(),
-                    device: Some(request.name.clone()),
-                },
-            );
-            if !answer.await.unwrap_or(false) {
-                // The other side needs the mailbox to read the answer.
-                closing.keep();
-                request.refuse().await?;
-                return Err(Error::new(ErrorCode::Cancelled, "You refused this device."));
-            }
+            let outcome = client.ask(&cancel, request).await;
+            // The other side needs the mailbox to read the answer.
+            closing.keep();
+            let request = outcome?;
             server.add_device(&request.device).await?;
             let welcome = client
                 .engine()
                 .add_device(request.device.clone(), &request.name)
                 .await?;
-            closing.keep();
             request.accept(&welcome).await
         });
         Ok(())
     }
 
-    /// Asks a device that shows `code` to let this one in.
-    pub async fn pairing_join(&self, url: &str, code: &str, device_name: &str) -> Result<()> {
+    /// Asks a device that shows `code` to let this one in. `address` is the
+    /// one it shows: its server, or where it can be reached directly.
+    pub async fn pairing_join(&self, address: &str, code: &str, device_name: &str) -> Result<()> {
         if !self.inner.vault.is_unlocked() {
             return Err(Error::locked());
         }
         if self.engine().is_enabled().await? {
             return Err(Error::invalid("Sync is already set up on this device."));
         }
-        let http = Http::new(url)?;
+        let address = address.trim();
         let code = PairingCode::parse(code)?;
         let identity = DeviceIdentity::generate(device_name)?;
         let client = self.clone();
-        self.run_pairing(async move {
-            let cancel = lock(&client.inner.sync.pairing).cancel.clone();
-            let mailbox = Mailbox::new(http.clone(), code.mailbox()?, false);
-            let joining = pairing::join(&code, &identity, mailbox).await?;
-            client.set_pairing(
-                &cancel,
-                PairingState::Compare {
-                    short_code: joining.short_code.clone(),
-                    device: None,
-                },
-            );
-            let welcome = joining.finish().await?;
-            client.save_server_url(http.url()).await?;
-            client.engine().join(identity, welcome).await?;
-            client.inner.sync.forget_server();
-            Ok(())
-        });
+        if address.starts_with("http://") || address.starts_with("https://") {
+            let http = Http::new(address)?;
+            self.run_pairing(async move {
+                let mailbox = Mailbox::new(http.clone(), code.mailbox()?, false);
+                client.enter(&code, identity, mailbox).await?;
+                client.save_server_url(http.url()).await?;
+                client.inner.sync.forget_server();
+                Ok(())
+            });
+        } else {
+            let address: Address = address.parse()?;
+            self.run_pairing(async move {
+                let channel = pairing_connect(&code, &address).await?;
+                let host = client.enter(&code, identity, channel).await?;
+                client
+                    .change_peers(true, |config| config.know(host, &address))
+                    .await?;
+                Ok(())
+            });
+        }
         Ok(())
+    }
+
+    /// Joins the group and returns the device that let this one in.
+    async fn enter(
+        &self,
+        code: &PairingCode,
+        identity: DeviceIdentity,
+        channel: impl Channel,
+    ) -> Result<Uuid> {
+        let cancel = lock(&self.inner.sync.pairing).cancel.clone();
+        let joining = pairing::join(code, &identity, channel).await?;
+        self.set_pairing(
+            &cancel,
+            PairingState::Compare {
+                short_code: joining.short_code.clone(),
+                device: None,
+            },
+        );
+        let welcome = joining.finish().await?;
+        let host = welcome.added_by(identity.id);
+        self.engine().join(identity, welcome).await?;
+        host.ok_or_else(|| Error::internal("The invitation names no device."))
     }
 
     // Conflicts
@@ -569,7 +683,7 @@ impl Client {
                 let ready = client.inner.vault.is_unlocked()
                     && matches!(client.inner.store.setting(SERVER).await, Ok(Some(_)));
                 let result = if ready {
-                    Some(client.sync_now().await)
+                    Some(client.sync_server().await)
                 } else {
                     None
                 };
@@ -612,12 +726,12 @@ impl Client {
     }
 }
 
-fn upgrade(weak: &Weak<Inner>) -> Option<Client> {
+pub(crate) fn upgrade(weak: &Weak<Inner>) -> Option<Client> {
     weak.upgrade().map(|inner| Client { inner })
 }
 
 /// Waits for something worth a sync. Returns `false` once the client is gone.
-async fn relevant(events: &mut broadcast::Receiver<ClientEvent>, edits: bool) -> bool {
+pub(crate) async fn relevant(events: &mut broadcast::Receiver<ClientEvent>, edits: bool) -> bool {
     loop {
         match events.recv().await {
             Ok(ClientEvent::VaultChanged | ClientEvent::SyncRequested)
@@ -643,6 +757,35 @@ impl Drop for CloseMailbox {
         if let Some((server, id)) = self.0.take() {
             tokio::spawn(async move {
                 let _ = server.close_mailbox(&id).await;
+            });
+        }
+    }
+}
+
+/// Frees the network port before direct sync takes it back.
+struct ClosePairing(Option<(PairingHost, Hold)>);
+
+impl ClosePairing {
+    fn address(&self) -> String {
+        self.0
+            .as_ref()
+            .map_or_else(String::new, |(host, _)| host.address().to_string())
+    }
+
+    async fn accept(&self) -> Result<enodia_p2p::PairingChannel> {
+        match &self.0 {
+            Some((host, _)) => host.accept().await,
+            None => Err(Error::cancelled()),
+        }
+    }
+}
+
+impl Drop for ClosePairing {
+    fn drop(&mut self) {
+        if let Some((host, hold)) = self.0.take() {
+            tokio::spawn(async move {
+                host.close().await;
+                drop(hold);
             });
         }
     }

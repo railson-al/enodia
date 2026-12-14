@@ -1,10 +1,11 @@
-import { CircleAlert, CloudOff, LoaderCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
+import { Activity, CircleAlert, CloudOff, LoaderCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
 import { Tooltip } from "radix-ui";
 import { useEffect } from "react";
 import { ConfirmDialog, Toasts } from "@/components/shared/Overlays";
 import { SidebarHeader } from "@/components/shared/SidebarHeader";
 import { HostsSidebar } from "@/features/hosts/HostsSidebar";
 import { IdentitiesSidebar } from "@/features/identities/IdentitiesSidebar";
+import { BottomPanel } from "@/features/monitor/BottomPanel";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { eachController } from "@/features/terminal/controller";
 import { Workspace } from "@/features/terminal/Workspace";
@@ -17,12 +18,12 @@ import { AppShell } from "@/layouts/AppShell";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
 import { usePreferences } from "@/stores/preferences";
-import { syncLabel, useSync } from "@/stores/sync";
+import { syncIsOffline, syncLabel, useSync } from "@/stores/sync";
 import { useTransfers } from "@/stores/transfers";
 import { useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import { useLayoutPersistence } from "./layout";
-import { useShortcuts } from "./shortcuts";
+import { perform, useShortcuts } from "./shortcuts";
 import { applyTheme } from "./theme";
 
 export function App() {
@@ -93,6 +94,7 @@ function Main() {
 
 function Shell({ locked }: { locked: boolean }) {
   const view = useUi((s) => s.view);
+  const panelOpen = useUi((s) => s.panelOpen);
   const page = view === "settings" || view === "sync" || view === "sftp" ? view : null;
   return (
     <AppShell
@@ -116,18 +118,28 @@ function Shell({ locked }: { locked: boolean }) {
       {page === "settings" && <SettingsPage />}
       {page === "sftp" && (locked ? <UnlockScreen /> : <SftpPage />)}
       {page === "sync" && (locked ? <UnlockScreen /> : <SyncPage />)}
-      <div hidden={page !== null} className="h-full">
+      <div hidden={page !== null} className="min-h-0 flex-1">
         <Workspace />
       </div>
+      {page === null && panelOpen && <BottomPanel />}
     </AppShell>
   );
 }
 
 function Status({ locked }: { locked: boolean }) {
   const active = useWorkspace((s) => Object.values(s.states).filter((state) => state.status === "connected").length);
+  const panelOpen = useUi((s) => s.panelOpen && s.view === "hosts");
   return (
     <>
       <span>{active === 1 ? "1 active session" : `${active} active sessions`}</span>
+      <button
+        type="button"
+        aria-pressed={panelOpen}
+        className="flex items-center gap-1 hover:text-text"
+        onClick={() => perform("toggle-panel")}
+      >
+        <Activity size={12} aria-hidden /> Monitor
+      </button>
       <span className="flex-1" />
       {!locked && <SyncStatus />}
       <button
@@ -146,16 +158,15 @@ function Status({ locked }: { locked: boolean }) {
 
 function SyncStatus() {
   const overview = useSync((s) => s.overview);
-  const server = overview?.server;
   const problem = overview?.revoked || (overview?.conflicts ?? 0) > 0;
-  const Icon = problem ? CircleAlert : server?.error ? CloudOff : RefreshCw;
+  const Icon = problem ? CircleAlert : syncIsOffline(overview) ? CloudOff : RefreshCw;
   return (
     <button
       type="button"
       className="flex items-center gap-1 hover:text-text"
       onClick={() => useUi.setState({ view: "sync" })}
     >
-      {server && <Icon size={12} className={problem ? "text-warning" : undefined} aria-hidden />}
+      {overview?.enabled && <Icon size={12} className={problem ? "text-warning" : undefined} aria-hidden />}
       {syncLabel(overview)}
     </button>
   );

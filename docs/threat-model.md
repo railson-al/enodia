@@ -11,7 +11,10 @@
 | OpenSSH import | Command execution, huge Include trees | Nothing is executed, bounded depth, count and size, Include needs consent | |
 | Sync server | Reads, forges, replays, withholds | E2EE, signatures, version vectors | Withholding and rollback for new devices, metadata |
 | Pairing | Intercepted or guessed code | 128-bit single-use PSK, Noise, short code, approval | User approves the wrong device |
-| Relay | Open proxy, SSRF, rebinding | Allowlist, resolved address checks, quotas | Destination sees the server address |
+| Direct sync | Stranger on the network, revoked device, flooding | Device key proven by TLS, membership checked per request, bounded messages and handshakes, off by default | The open port reveals that a device listens; packet floods |
+| Iroh relay | Operator observes or drops traffic | Only if the user names one, TLS verified, traffic encrypted end to end | Operator sees which devices talk and when |
+| Monitoring | Hostile command output | Fixed command without input, 64 KiB limit, typed parser, unknown is never zero | Host lies about its metrics |
+| SSH relay | Open proxy, SSRF, rebinding | Allowlist, resolved address checks, quotas | Destination sees the server address |
 | Managed session | Compromised server | Off by default, explicit confirmation | Full access to that session |
 
 ## Recovery and test plan

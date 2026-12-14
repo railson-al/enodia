@@ -180,3 +180,59 @@ impl Store {
         self.pool.close().await;
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A profile from before sync existed keeps its data, and a copy of the
+    /// old file stays next to the upgraded one.
+    #[tokio::test]
+    async fn upgrades_every_older_version() {
+        let versions = MIGRATOR.iter().count();
+        for applied in 1..versions {
+            let dir = tempfile::tempdir().unwrap();
+            let old = Store::open(dir.path()).await.unwrap();
+            // Rebuilds the file as that version left it.
+            old.close().await;
+            for name in ["enodia.db", "enodia.db-wal", "enodia.db-shm"] {
+                let _ = std::fs::remove_file(dir.path().join(name));
+            }
+            let options = SqliteConnectOptions::new()
+                .filename(dir.path().join("enodia.db"))
+                .create_if_missing(true);
+            let pool = SqlitePoolOptions::new()
+                .connect_with(options)
+                .await
+                .unwrap();
+            let until = MIGRATOR.iter().nth(applied - 1).unwrap().version;
+            MIGRATOR.run_to(until, &pool).await.unwrap();
+            let id = Uuid::new_v4();
+            sqlx::query(
+                "INSERT INTO records (id, kind, payload, deleted) VALUES (?, 'host', ?, 0)",
+            )
+            .bind(id.as_bytes().as_slice())
+            .bind(b"sealed".as_slice())
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+
+            let store = Store::open(dir.path()).await.unwrap();
+            let found = store.record(RecordKind::Host, id).await.unwrap();
+            assert_eq!(found.as_deref(), Some(b"sealed".as_slice()));
+            assert!(store.sync_tx().await.is_ok());
+            assert!(dir.path().join("enodia.pre-migration.db").exists());
+            store.close().await;
+            assert!(
+                !Store::open(dir.path())
+                    .await
+                    .unwrap()
+                    .has_pending_migrations()
+                    .await
+                    .unwrap()
+            );
+        }
+    }
+}

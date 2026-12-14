@@ -2,10 +2,10 @@
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use enodia_client::{Client, OpenRequest, SessionSource};
+use enodia_client::{Client, OpenRequest, PairingState, SessionSource};
 use enodia_core::{
     Error, ErrorCode, Result,
-    domain::{Host, HostDraft},
+    domain::{Host, HostDraft, SessionMode},
 };
 use enodia_session::SessionState;
 use enodia_vault::KeyStore;
@@ -155,4 +155,76 @@ pub async fn run(client: &Client, id: Uuid, command: &str, marker: &str) -> Stri
             return text.into_owned();
         }
     }
+}
+
+pub async fn pairing(client: &Client, wanted: impl Fn(&PairingState) -> bool) -> PairingState {
+    for _ in 0..400 {
+        let state = client.pairing();
+        if wanted(&state) {
+            return state;
+        }
+        if let PairingState::Failed { error } = &state {
+            panic!("pairing failed: {error:?}");
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    panic!("pairing stuck at {:?}", client.pairing());
+}
+
+pub async fn pair(inviter: &Client, guest: &Client, name: &str) {
+    inviter.pairing_invite().await.unwrap();
+    let PairingState::Waiting { address, code } =
+        pairing(inviter, |s| matches!(s, PairingState::Waiting { .. })).await
+    else {
+        unreachable!()
+    };
+    guest.pairing_join(&address, &code, name).await.unwrap();
+    let compare = |s: &PairingState| matches!(s, PairingState::Compare { .. });
+    let PairingState::Compare {
+        short_code: left,
+        device,
+    } = pairing(inviter, compare).await
+    else {
+        unreachable!()
+    };
+    let PairingState::Compare {
+        short_code: right, ..
+    } = pairing(guest, compare).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(left, right);
+    assert_eq!(device.as_deref(), Some(name));
+    inviter.pairing_decide(true).unwrap();
+    for client in [inviter, guest] {
+        pairing(client, |s| matches!(s, PairingState::Finished)).await;
+    }
+    inviter.sync_now().await.unwrap();
+    guest.sync_now().await.unwrap();
+}
+
+pub async fn save_host(client: &Client, name: &str, id: Option<Uuid>) -> Host {
+    client
+        .library()
+        .save_host(HostDraft {
+            id,
+            name: name.into(),
+            address: "marker.example.com".into(),
+            port: 22,
+            username: "root".into(),
+            identity_id: None,
+            group_id: None,
+            tags: vec![],
+            notes: String::new(),
+            session_mode: SessionMode::Direct,
+        })
+        .await
+        .unwrap()
+}
+
+pub async fn names(client: &Client) -> Vec<String> {
+    let hosts = client.library().hosts().await.unwrap();
+    let mut names: Vec<_> = hosts.into_iter().map(|h| h.name).collect();
+    names.sort();
+    names
 }

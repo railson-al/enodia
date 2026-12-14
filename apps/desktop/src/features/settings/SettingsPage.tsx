@@ -73,6 +73,10 @@ export function SettingsPage() {
           <KnownHosts />
         </Section>
 
+        <Section title="Monitoring" onReset={() => reset("monitor_interval_seconds")}>
+          <NumberField label="Read metrics every (seconds)" hint="Only while the monitor panel is open." min={2} max={300} value={value.monitor_interval_seconds} onCommit={(monitor_interval_seconds) => set({ monitor_interval_seconds })} />
+        </Section>
+
         <Backup />
 
         <Section title="About">

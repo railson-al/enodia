@@ -11,14 +11,15 @@ import { useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import type { Device, EnodiaError, ManagedSession, ServerStatus } from "@/types";
 import { Conflicts } from "./Conflicts";
-import { JoinDialog, PairingDialog, SetupDialog } from "./PairingDialogs";
+import { Direct } from "./Direct";
+import { DirectDialog, JoinDialog, PairingDialog, SetupDialog } from "./PairingDialogs";
 
 const failed = (error: unknown) => notify(toError(error).message, "error");
 
 export function SyncPage() {
   const overview = useSync((s) => s.overview);
   const pairing = useSync((s) => s.pairing);
-  const [dialog, setDialog] = useState<"setup" | "join" | null>(null);
+  const [dialog, setDialog] = useState<"setup" | "direct" | "join" | null>(null);
   const refresh = useSync((s) => s.refresh);
   useEffect(() => void refresh(), [refresh]);
   if (!overview) return <p className="p-6 text-body text-muted">Loading…</p>;
@@ -33,29 +34,42 @@ export function SyncPage() {
             and pair again to come back.
           </Notice>
         )}
-        {overview.server ? (
+        {overview.enabled ? (
           <>
             <Conflicts />
-            <Server server={overview.server} />
-            <Devices devices={overview.devices} canChange={!overview.revoked} />
-            {overview.server.managed_sessions && <ManagedSessions />}
+            {overview.server && <Server server={overview.server} />}
+            {!overview.revoked && <Direct status={overview.peers} devices={overview.devices} />}
+            <Devices devices={overview.devices} canChange={!overview.revoked} canAdd={overview.server !== null || overview.peers !== null} />
+            {overview.server?.managed_sessions && <ManagedSessions />}
+            {!overview.server && !overview.revoked && (
+              <Section title="Server">
+                <p className="text-body text-muted">
+                  Your own server keeps changes for devices that are never on at the same time.
+                </p>
+                <div>
+                  <Button onClick={() => setDialog("setup")}>Connect to a new server…</Button>
+                </div>
+              </Section>
+            )}
             <TurnOff />
           </>
         ) : (
           <Section title="Sync">
             <p className="text-body text-muted">
               Enodia works only on this computer until you decide otherwise. To share hosts, identities and snippets
-              between your computers, run your own Enodia server. Everything is encrypted before it leaves this device,
-              and the server cannot read it.
+              between your computers, run your own Enodia server or let your devices talk to each other. Everything is
+              encrypted before it leaves this device, and a server cannot read it.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" onClick={() => setDialog("setup")}>Connect to a new server…</Button>
+              <Button onClick={() => setDialog("direct")}>Sync without a server…</Button>
               <Button onClick={() => setDialog("join")}>Join my other device…</Button>
             </div>
           </Section>
         )}
       </div>
-      {dialog === "setup" && <SetupDialog onClose={() => setDialog(null)} />}
+      {dialog === "direct" && <DirectDialog onClose={() => setDialog(null)} />}
+      {dialog === "setup" && <SetupDialog named={overview.enabled} onClose={() => setDialog(null)} />}
       {dialog === "join" && pairing.step === "idle" && <JoinDialog onClose={() => setDialog(null)} />}
       {pairing.step !== "idle" && (
         <PairingDialog
@@ -153,7 +167,7 @@ function Feature({ on, title, text }: { on: boolean; title: string; text: string
   );
 }
 
-function Devices({ devices, canChange }: { devices: Device[]; canChange: boolean }) {
+function Devices({ devices, canChange, canAdd }: { devices: Device[]; canChange: boolean; canAdd: boolean }) {
   const revoke = async (device: Device) => {
     const ok = await confirm({
       title: `Revoke ${device.name}?`,
@@ -179,7 +193,7 @@ function Devices({ devices, canChange }: { devices: Device[]; canChange: boolean
           </li>
         ))}
       </ul>
-      {canChange && (
+      {canChange && canAdd && (
         <div>
           <Button onClick={() => void ipc.pairing.invite().catch(failed)}>Add a device…</Button>
         </div>

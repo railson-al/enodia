@@ -5,11 +5,14 @@ mod common;
 
 use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
-use common::{PASSWORD, connect, draft, failure, open, profile, run, secret, settled};
+use common::{
+    PASSWORD, connect, draft, failure, names, open, pair, pairing, profile, run, save_host, secret,
+    settled,
+};
 use enodia_client::{Client, OpenRequest, PairingState, SessionSource};
 use enodia_core::{
     ErrorCode,
-    domain::{Credential, Host, HostDraft, Identity, SessionMode, Snippet},
+    domain::{Credential, Host, Identity, SessionMode, Snippet},
 };
 use enodia_server::{App, Config, Destinations};
 use enodia_session::SessionState;
@@ -88,76 +91,13 @@ impl Server {
     }
 }
 
-async fn pairing(client: &Client, wanted: impl Fn(&PairingState) -> bool) -> PairingState {
-    for _ in 0..400 {
-        let state = client.pairing();
-        if wanted(&state) {
-            return state;
-        }
-        if let PairingState::Failed { error } = &state {
-            panic!("pairing failed: {error:?}");
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
+/// A kept connection may break at the moment the old server goes away. The
+/// background task repeats such a sync, and so does this, once.
+async fn after_restart(client: &Client) {
+    if let Err(error) = client.sync_now().await {
+        assert!(error.retryable, "{error:?}");
+        client.sync_now().await.unwrap();
     }
-    panic!("pairing stuck at {:?}", client.pairing());
-}
-
-async fn pair(inviter: &Client, guest: &Client, name: &str) {
-    inviter.pairing_invite().await.unwrap();
-    let PairingState::Waiting { url, code } =
-        pairing(inviter, |s| matches!(s, PairingState::Waiting { .. })).await
-    else {
-        unreachable!()
-    };
-    guest.pairing_join(&url, &code, name).await.unwrap();
-    let compare = |s: &PairingState| matches!(s, PairingState::Compare { .. });
-    let PairingState::Compare {
-        short_code: left,
-        device,
-    } = pairing(inviter, compare).await
-    else {
-        unreachable!()
-    };
-    let PairingState::Compare {
-        short_code: right, ..
-    } = pairing(guest, compare).await
-    else {
-        unreachable!()
-    };
-    assert_eq!(left, right);
-    assert_eq!(device.as_deref(), Some(name));
-    inviter.pairing_decide(true).unwrap();
-    for client in [inviter, guest] {
-        pairing(client, |s| matches!(s, PairingState::Finished)).await;
-    }
-    inviter.sync_now().await.unwrap();
-    guest.sync_now().await.unwrap();
-}
-
-async fn save_host(client: &Client, name: &str, id: Option<Uuid>) -> Host {
-    client
-        .library()
-        .save_host(HostDraft {
-            id,
-            name: name.into(),
-            address: "marker.example.com".into(),
-            port: 22,
-            username: "root".into(),
-            identity_id: None,
-            group_id: None,
-            tags: vec![],
-            notes: String::new(),
-            session_mode: SessionMode::Direct,
-        })
-        .await
-        .unwrap()
-}
-
-async fn names(client: &Client) -> Vec<String> {
-    let hosts = client.library().hosts().await.unwrap();
-    let mut names: Vec<_> = hosts.into_iter().map(|h| h.name).collect();
-    names.sort();
-    names
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -206,7 +146,7 @@ async fn two_desktops_sync_through_the_server() {
     save_host(&a, "marker-from-a", Some(host.id)).await;
     save_host(&b, "marker-from-b", Some(host.id)).await;
     let server = Server::start(data.path(), Some(server.address), "").await;
-    a.sync_now().await.unwrap();
+    after_restart(&a).await;
     b.sync_now().await.unwrap();
     a.sync_now().await.unwrap();
     let conflict = a.conflicts().await.unwrap().remove(0);
@@ -250,7 +190,7 @@ async fn two_desktops_sync_through_the_server() {
     let restored = tempfile::tempdir().unwrap();
     std::fs::copy(&backup, restored.path().join("server.db")).unwrap();
     let server = Server::start(restored.path(), Some(server.address), "").await;
-    a.sync_now().await.unwrap();
+    after_restart(&a).await;
     assert!(
         b.sync_now().await.is_err(),
         "a revocation survives the restore"
@@ -274,12 +214,12 @@ async fn pairing_codes_are_single_use_and_need_approval() {
     server.first_device(&a, "A").await;
 
     a.pairing_invite().await.unwrap();
-    let PairingState::Waiting { url, code } =
+    let PairingState::Waiting { address, code } =
         pairing(&a, |s| matches!(s, PairingState::Waiting { .. })).await
     else {
         unreachable!()
     };
-    b.pairing_join(&url, &code, "B").await.unwrap();
+    b.pairing_join(&address, &code, "B").await.unwrap();
     pairing(&a, |s| matches!(s, PairingState::Compare { .. })).await;
     a.pairing_decide(false).unwrap();
     let refused = async {
@@ -294,7 +234,7 @@ async fn pairing_codes_are_single_use_and_need_approval() {
     assert_eq!(a.sync_overview().await.unwrap().devices.len(), 1);
 
     // The same code again gets no answer from the inviting device.
-    b.pairing_join(&url, &code, "B").await.unwrap();
+    b.pairing_join(&address, &code, "B").await.unwrap();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!matches!(b.pairing(), PairingState::Compare { .. }));
     b.pairing_cancel();
@@ -308,7 +248,7 @@ async fn pairing_codes_are_single_use_and_need_approval() {
     };
     a.pairing_cancel();
     tokio::time::sleep(Duration::from_millis(300)).await;
-    b.pairing_join(&url, &code, "B").await.unwrap();
+    b.pairing_join(&address, &code, "B").await.unwrap();
     let failed = async {
         loop {
             if let PairingState::Failed { error } = b.pairing() {

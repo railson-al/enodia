@@ -10,6 +10,8 @@ mod identities;
 mod import;
 mod layout;
 mod managed;
+mod monitor;
+mod peers;
 mod preferences;
 mod server;
 mod sessions;
@@ -35,6 +37,8 @@ use uuid::Uuid;
 pub use enodia_protocol::api::{ManagedSession, RelayTarget};
 pub use files::{Direction, TransferInfo, TransferState};
 pub use import::{ImportPreview, ImportReport, ImportSelection, PreviewHost};
+pub use monitor::HostMetrics;
+pub use peers::{PeerInfo, PeersStatus};
 pub use preferences::{Preferences, Theme};
 pub use sessions::{OpenRequest, SessionInfo, SessionSource};
 pub use sync::{
@@ -74,6 +78,8 @@ struct Inner {
     connections: Mutex<HashMap<Uuid, (Target, WeakConnection)>>,
     files: files::Files,
     sync: sync::SyncState,
+    peers: peers::PeersState,
+    monitors: Mutex<HashMap<Uuid, Arc<monitor::Monitor>>>,
     import: Mutex<Option<import::Pending>>,
     preferences: watch::Sender<Preferences>,
     activity: Mutex<Instant>,
@@ -93,6 +99,8 @@ impl Client {
         let client = Self {
             inner: Arc::new(Inner {
                 sync,
+                peers: peers::PeersState::default(),
+                monitors: Mutex::default(),
                 store,
                 vault,
                 header: tokio::sync::Mutex::new(header),
@@ -110,6 +118,7 @@ impl Client {
         };
         client.spawn_auto_lock();
         client.spawn_sync();
+        client.spawn_peers();
         Ok(client)
     }
 

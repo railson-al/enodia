@@ -35,6 +35,30 @@ pub async fn sync_disable(app: App<'_>) -> Result<()> {
 }
 
 #[tauri::command]
+pub async fn peers_enable(app: App<'_>, device_name: String) -> Result<()> {
+    app.touch();
+    app.peers_enable(&device_name).await
+}
+
+#[tauri::command]
+pub async fn peers_disable(app: App<'_>) -> Result<()> {
+    app.touch();
+    app.peers_disable().await
+}
+
+#[tauri::command]
+pub async fn peers_relay(app: App<'_>, relay: Option<String>) -> Result<()> {
+    app.touch();
+    app.peers_relay(relay.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn peer_address(app: App<'_>, id: Uuid, address: String) -> Result<()> {
+    app.touch();
+    app.peer_address(id, &address).await
+}
+
+#[tauri::command]
 pub async fn device_revoke(app: App<'_>, id: Uuid) -> Result<()> {
     app.touch();
     app.revoke_device(id).await
@@ -70,12 +94,12 @@ pub async fn pairing_invite(app: App<'_>) -> Result<()> {
 #[tauri::command]
 pub async fn pairing_join(
     app: App<'_>,
-    url: String,
+    address: String,
     code: Zeroizing<String>,
     device_name: String,
 ) -> Result<()> {
     app.touch();
-    app.pairing_join(&url, &code, &device_name).await
+    app.pairing_join(&address, &code, &device_name).await
 }
 
 #[tauri::command]

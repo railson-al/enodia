@@ -23,6 +23,8 @@ await_holding_lock = "deny"
 [workspace.dependencies]
 enodia-client = { path = "crates/enodia-client" }
 enodia-core = { path = "crates/enodia-core" }
+enodia-monitor = { path = "crates/enodia-monitor" }
+enodia-p2p = { path = "crates/enodia-p2p" }
 enodia-protocol = { path = "crates/enodia-protocol" }
 enodia-server = { path = "apps/server" }
 enodia-session = { path = "crates/enodia-session" }
@@ -45,6 +47,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 getrandom = "0.4"
 glob = "0.3"
 hkdf = "0.13"
+iroh = { version = "1.7", default-features = false, features = ["tls-ring", "platform-verifier"] }
 keyring = "4.2"
 portable-pty = "0.9"
 postcard = { version = "1", features = ["use-std"] }

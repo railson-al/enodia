@@ -80,6 +80,16 @@ pub struct Welcome {
     pub(crate) ring: Vec<RingKey>,
 }
 
+impl Welcome {
+    /// The device that approved `device`.
+    pub fn added_by(&self, device: Uuid) -> Option<Uuid> {
+        self.members
+            .iter()
+            .find(|m| m.device.id == device)
+            .map(|m| m.added_by.0)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub(crate) struct State {
     pub identity: DeviceIdentity,

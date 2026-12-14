@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use crypto_box::aead::OsRng;
 use enodia_core::{Error, ErrorCode, Result, domain::RecordKind, ports::Change};
 use enodia_protocol::{
-    Device, Envelope, Epoch, Header, Relation, SCHEMA, VersionVector, from_bytes, limits, to_bytes,
+    Device, Envelope, Epoch, Header, Relation, SCHEMA, VersionVector, api::Page, from_bytes,
+    limits, to_bytes,
 };
 use enodia_storage::{
     ConflictRow, LogEntry, RemoteCursor, Store, StoredRecord, SyncTx, record_context,
@@ -17,6 +18,9 @@ use crate::state::{DeviceIdentity, Member, RingKey, State, Welcome, check_name};
 
 const STATE: &str = "sync_state";
 const STATE_CONTEXT: &str = "enodia/sync/state/v1";
+/// Where the identity of this device's own log is kept. Turning sync off
+/// forgets it, so the next log is never taken for this one.
+const OWN_LOG: &str = "self";
 const QUARANTINE: usize = 1000;
 const EPOCHS: usize = 1024;
 
@@ -946,6 +950,32 @@ impl SyncEngine {
             .await?;
         let envelopes = rows.iter().map(|b| from_bytes(b)).collect::<Result<_>>()?;
         Ok((envelopes, next, head))
+    }
+
+    /// This device's log as another device reads it.
+    pub async fn page(&self, cursor: u64) -> Result<Page> {
+        let mut tx = self.store.sync_tx().await?;
+        self.require_active(&mut tx).await?;
+        let log_id = match tx.remote(OWN_LOG).await?.log_id {
+            Some(id) => id,
+            None => {
+                let id = Uuid::new_v4();
+                let own = RemoteCursor {
+                    log_id: Some(id),
+                    ..RemoteCursor::default()
+                };
+                tx.set_remote(OWN_LOG, &own).await?;
+                id
+            }
+        };
+        tx.commit().await?;
+        let (envelopes, next, head) = self.outgoing(cursor, None).await?;
+        Ok(Page {
+            log_id,
+            envelopes,
+            next,
+            head,
+        })
     }
 
     pub(crate) fn store(&self) -> &Store {

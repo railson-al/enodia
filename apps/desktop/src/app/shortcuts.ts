@@ -37,6 +37,9 @@ export function perform(action: Action): void {
       return workspace.cyclePane(-1);
     case "toggle-sidebar":
       return useUi.getState().toggleSidebar();
+    case "toggle-panel":
+      useUi.setState({ view: "hosts" });
+      return useUi.getState().togglePanel();
     case "search-hosts":
       useUi.setState({ view: "hosts", sidebarOpen: true });
       return void requestAnimationFrame(() =>

@@ -129,15 +129,10 @@ impl Client {
         Ok(connection)
     }
 
-    /// A live connection to the host, or a new one. Fails like a session does,
-    /// including when the host key needs review.
-    pub(crate) async fn connection(
-        &self,
-        host_id: Uuid,
-        password: Option<Zeroizing<String>>,
-    ) -> Result<SshConnection> {
+    /// The connection that is open to the host, if any.
+    pub(crate) async fn live_connection(&self, host_id: Uuid) -> Result<Option<SshConnection>> {
         let host = self.library().host(host_id).await?;
-        let live = self
+        Ok(self
             .inner
             .connections
             .lock()
@@ -145,14 +140,22 @@ impl Client {
             .get(&host_id)
             // An edited host must not reuse a connection to the old address.
             .filter(|(to, _)| *to == target(&host))
-            .and_then(|(_, connection)| connection.upgrade());
-        match live {
-            Some(connection) => Ok(connection),
-            None => {
-                self.dial(&host, password, CancellationToken::new(), Box::new(|_| {}))
-                    .await
-            }
+            .and_then(|(_, connection)| connection.upgrade()))
+    }
+
+    /// A live connection to the host, or a new one. Fails like a session does,
+    /// including when the host key needs review.
+    pub(crate) async fn connection(
+        &self,
+        host_id: Uuid,
+        password: Option<Zeroizing<String>>,
+    ) -> Result<SshConnection> {
+        if let Some(connection) = self.live_connection(host_id).await? {
+            return Ok(connection);
         }
+        let host = self.library().host(host_id).await?;
+        self.dial(&host, password, CancellationToken::new(), Box::new(|_| {}))
+            .await
     }
 
     async fn credentials(&self, host: &Host, typed: Option<Zeroizing<String>>) -> Result<Auth> {

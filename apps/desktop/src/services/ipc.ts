@@ -99,19 +99,26 @@ export const ipc = {
     now: () => call<undefined>("sync_now"),
     disable: () => call<undefined>("sync_disable"),
     revoke: (id: string) => call<undefined>("device_revoke", { id }),
+    enableDirect: (deviceName: string) => call<undefined>("peers_enable", { deviceName }),
+    disableDirect: () => call<undefined>("peers_disable"),
+    setRelay: (relay: string | null) => call<undefined>("peers_relay", { relay }),
+    setAddress: (id: string, address: string) => call<undefined>("peer_address", { id, address }),
     conflicts: () => call<T.Conflict[]>("conflict_list"),
     resolve: (id: string, keep: string | null, seen: string[]) => call<undefined>("conflict_resolve", { id, keep, seen }),
   },
   pairing: {
     state: () => call<T.PairingState>("pairing_state"),
     invite: () => call<undefined>("pairing_invite"),
-    join: (url: string, code: string, deviceName: string) => call<undefined>("pairing_join", { url, code, deviceName }),
+    join: (address: string, code: string, deviceName: string) => call<undefined>("pairing_join", { address, code, deviceName }),
     decide: (accept: boolean) => call<undefined>("pairing_decide", { accept }),
     cancel: () => call<undefined>("pairing_cancel"),
   },
   managed: {
     list: () => call<T.ManagedSession[]>("managed_list"),
     end: (id: string) => call<undefined>("managed_end", { id }),
+  },
+  monitor: {
+    read: (hostId: string) => call<T.HostMetrics>("host_metrics", { hostId }),
   },
   sftp: {
     open: (hostId: string, password: string | null) => call<undefined>("sftp_open", { hostId, password }),

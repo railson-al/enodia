@@ -64,7 +64,7 @@ try:
         a.screenshot("04-invite")
         b.button("Sync & devices")
         b.button("Join my other device…")
-        b.fill("Server address", f"http://{listen}")
+        b.fill("Address", f"http://{listen}")
         b.fill("Pairing code", code)
         b.fill("Name of this device", "Desktop")
         b.button("Continue")

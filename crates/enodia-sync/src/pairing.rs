@@ -93,6 +93,12 @@ impl PairingCode {
         SecretKey::from_slice(&*wide)?.derive(context)
     }
 
+    /// Key of the endpoint where the inviting device waits without a server.
+    /// Both sides know it, so it proves nothing: the handshake still does.
+    pub fn endpoint_key(&self) -> Result<SecretKey> {
+        self.derive("enodia/pairing/endpoint/v1")
+    }
+
     /// Where both devices meet. Reveals nothing about the code.
     pub fn mailbox(&self) -> Result<String> {
         let id = self.derive("enodia/pairing/mailbox/v1")?;

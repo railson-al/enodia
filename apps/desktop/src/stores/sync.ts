@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
-import type { Conflict, PairingState, SyncOverview } from "@/types";
+import type { Conflict, PairingState, PeersStatus, SyncOverview } from "@/types";
 
 interface SyncState {
   overview: SyncOverview | null;
@@ -34,11 +34,25 @@ export const useSync = create<SyncState>((set) => ({
 }));
 
 export function syncLabel(overview: SyncOverview | null): string {
-  if (!overview?.server) return "Local mode";
-  const { server, revoked, conflicts } = overview;
+  if (!overview?.enabled) return "Local mode";
+  const { server, peers, revoked, conflicts } = overview;
   if (revoked) return "This device was revoked";
   if (conflicts > 0) return conflicts === 1 ? "1 sync conflict" : `${conflicts} sync conflicts`;
+  if (!server) return peers ? peersLabel(peers) : "Sync not connected";
   if (server.syncing) return "Syncing…";
   if (server.error) return server.error.code === "authentication_failed" ? "Sync refused" : "Sync offline";
   return server.last_synced_at ? "Synced" : "Sync waiting";
+}
+
+function peersLabel({ peers, listening }: PeersStatus): string {
+  if (!listening) return "Direct sync offline";
+  if (peers.length === 0) return "No other device yet";
+  if (peers.some((peer) => peer.syncing && peer.connected)) return "Syncing…";
+  const connected = peers.filter((peer) => peer.connected).length;
+  return connected === 0 ? "Devices unreachable" : `${connected} of ${peers.length} devices connected`;
+}
+
+export function syncIsOffline(overview: SyncOverview | null): boolean {
+  if (overview?.server) return overview.server.error !== null;
+  return overview?.enabled === true && !overview.peers?.peers.some((peer) => peer.connected);
 }

@@ -143,17 +143,56 @@ export interface ServerStatus {
   managed_sessions: boolean;
 }
 
+export interface PeerInfo {
+  id: string;
+  address: string;
+  /** Nobody told where it is yet. */
+  unknown: boolean;
+  connected: boolean;
+  syncing: boolean;
+  error: EnodiaError | null;
+  last_synced_at: number | null;
+  rejected: number;
+  waiting: number;
+}
+
+export interface PeersStatus {
+  listening: boolean;
+  error: EnodiaError | null;
+  address: string;
+  relay: string | null;
+  peers: PeerInfo[];
+}
+
+export interface Usage {
+  used: number;
+  total: number;
+  percent: number;
+}
+
+/** Absent values are unknown, never zero. */
+export interface HostMetrics {
+  taken_at: number;
+  ssh_rtt_ms: number | null;
+  cpu_percent: number | null;
+  memory: Usage | null;
+  disks: (Usage & { mount: string })[];
+  load: [number, number, number] | null;
+  uptime_seconds: number | null;
+}
+
 export interface SyncOverview {
   enabled: boolean;
   revoked: boolean;
   devices: Device[];
   server: ServerStatus | null;
+  peers: PeersStatus | null;
   conflicts: number;
 }
 
 export type PairingState =
   | { step: "idle" | "starting" | "finished" }
-  | { step: "waiting"; url: string; code: string }
+  | { step: "waiting"; address: string; code: string }
   | { step: "compare"; short_code: string; device: string | null }
   | { step: "failed"; error: EnodiaError };
 

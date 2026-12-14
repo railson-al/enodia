@@ -1,4 +1,4 @@
-use enodia_client::{Client, ClientEvent, Preferences, TmuxSession, VaultStatus};
+use enodia_client::{Client, ClientEvent, HostMetrics, Preferences, TmuxSession, VaultStatus};
 use enodia_core::{
     Result,
     domain::{Group, Host, HostDraft, IdentitySummary, KnownHost, Snippet, WorkspaceLayout},
@@ -229,4 +229,10 @@ pub async fn tmux_list(
 pub async fn tmux_end(app: App<'_>, host_id: Uuid, name: String) -> Result<()> {
     app.touch();
     app.end_tmux_session(host_id, &name).await
+}
+
+/// Asked by the monitor while it is visible, so it is not user activity.
+#[tauri::command]
+pub async fn host_metrics(app: App<'_>, host_id: Uuid) -> Result<HostMetrics> {
+    app.host_metrics(host_id).await
 }
