@@ -3,11 +3,16 @@
 
 mod common;
 
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
+#[cfg(unix)]
+use std::time::Duration;
 
 use common::*;
-use enodia_client::{Client, OpenRequest, Preferences, SessionSource, VaultState};
+use enodia_client::{Client, Preferences, VaultState};
+#[cfg(unix)]
+use enodia_client::{OpenRequest, SessionSource};
 use enodia_core::{ErrorCode, domain::HostDraft};
+#[cfg(unix)]
 use enodia_session::SessionState;
 
 fn local_draft() -> HostDraft {

@@ -55,7 +55,8 @@ pub fn decrypt(passphrase: &str, file: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         ));
     }
     let data = STANDARD.decode(&file.data).map_err(|_| invalid())?;
-    open(&file.kdf.derive(passphrase)?, &aad(&file.kdf)?, &data).map_err(|_| {
+    let key = file.kdf.derive(passphrase).map_err(|_| invalid())?;
+    open(&key, &aad(&file.kdf)?, &data).map_err(|_| {
         Error::new(
             ErrorCode::WrongPassword,
             "Wrong backup passphrase, or the file is damaged.",
@@ -80,6 +81,14 @@ mod tests {
             ErrorCode::WrongPassword
         );
         assert!(decrypt("a long passphrase", b"{}").is_err());
+        let damaged = String::from_utf8(file).unwrap();
+        let damaged = damaged.replace("\"iterations\": 3", "\"iterations\": 99");
+        assert_eq!(
+            decrypt("a long passphrase", damaged.as_bytes())
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidInput
+        );
         assert!(encrypt("short", b"x").is_err());
     }
 }
