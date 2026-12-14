@@ -1,0 +1,22 @@
+# Threat model
+
+| Asset | Threat | Control | Residual risk |
+|---|---|---|---|
+| Credentials at rest | Stolen disk or backup | Vault, ADR-003 | Weak master password |
+| Credentials in use | Leak through UI, logs, errors | Summaries without secrets over IPC, redacted `Debug`, fixed error messages, no terminal data in logs | Malware on an unlocked device |
+| SSH trust | Impersonated host | Fingerprint check before auth, change blocks | User accepts a false first fingerprint |
+| Terminal | Hostile output (OSC, links, HTML) | xterm parser only, OSC 52 and links ignored, strict CSP | xterm or WebView bugs |
+| Pasted commands | Hidden newline or control characters | Multiline paste confirmation, bracketed paste | User confirms anyway |
+| SFTP | Remote path traversal, symlinks, partial files | Destination chosen by the user, names validated, no link following on recursive delete, temporary file then rename | Server lies about content |
+| OpenSSH import | Command execution, huge Include trees | Nothing is executed, bounded depth, count and size, Include needs consent | |
+| Sync server | Reads, forges, replays, withholds | E2EE, signatures, version vectors | Withholding and rollback for new devices, metadata |
+| Pairing | Intercepted or guessed code | 128-bit single-use PSK, Noise, short code, approval | User approves the wrong device |
+| Relay | Open proxy, SSRF, rebinding | Allowlist, resolved address checks, quotas | Destination sees the server address |
+| Managed session | Compromised server | Off by default, explicit confirmation | Full access to that session |
+
+## Recovery and test plan
+
+Negative tests required per phase: wrong password, tampered ciphertext, record moved
+between rows, changed host key, forged and replayed envelopes, revoked device, refused
+relay destinations, expired and reused pairing codes, oversized payloads, malformed
+OpenSSH files, and restoring a backup into a clean profile.
