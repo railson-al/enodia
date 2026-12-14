@@ -1,7 +1,7 @@
 import {
-  ArrowRight, Cable, Copy, Folder, FolderMinus, KeyRound, MessageCircleQuestionMark, PanelsTopLeft, Plus,
-  RectangleEllipsis, Server, ServerCog, Waypoints, type LucideIcon,
-} from "lucide-react";
+  IconArrowRight, IconCopy, IconFolder, IconFolderMinus, IconKey, IconLayout, IconMessageQuestion, IconPassword,
+  IconPlugConnected, IconPlus, IconRoute, IconServer2, IconServerCog, type TablerIcon,
+} from "@tabler/icons-react";
 import { useId, useState, type ReactNode } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
@@ -81,7 +81,7 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
       >
         <div className="grid gap-x-8 gap-y-5 min-[720px]:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-5">
-            <FormSection title="Host" icon={Server}>
+            <FormSection title="Host" icon={IconServer2}>
               <div className="flex gap-3">
                 <TextField label="Address" className="flex-1" value={draft.address} onChange={(address) => set({ address })} />
                 <TextField
@@ -105,14 +105,14 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
                 />
               </div>
             </FormSection>
-            <FormSection title="Sign-in" icon={KeyRound}>
+            <FormSection title="Sign-in" icon={IconKey}>
               <SegmentedField
                 label="Sign in with"
                 value={auth}
                 onChange={setAuth}
                 options={[
-                  { value: "password", label: "Password", icon: RectangleEllipsis },
-                  { value: "key", label: "SSH key", icon: KeyRound },
+                  { value: "password", label: "Password", icon: IconPassword },
+                  { value: "key", label: "SSH key", icon: IconKey },
                 ]}
               />
               {auth === "password" ? (
@@ -123,12 +123,12 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
                   value={identity?.id ?? NONE}
                   onChange={choose}
                   options={[
-                    { value: NONE, label: "Ask when connecting", icon: MessageCircleQuestionMark },
-                    ...usable.map(({ id, name }) => ({ value: id, label: name, icon: RectangleEllipsis })),
+                    { value: NONE, label: "Ask when connecting", icon: IconMessageQuestion },
+                    ...usable.map(({ id, name }) => ({ value: id, label: name, icon: IconPassword })),
                   ]}
                   actions={
                     <Button className="h-8" onClick={() => setAdding(true)}>
-                      <Plus size={14} aria-hidden /> Save new
+                      <IconPlus size={14} aria-hidden /> Save new
                     </Button>
                   }
                 />
@@ -140,16 +140,16 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
                   placeholder={usable.length ? "Choose a key" : "No keys yet"}
                   value={identity?.id ?? NONE}
                   onChange={choose}
-                  options={usable.map(({ id, name }) => ({ value: id, label: name, icon: KeyRound }))}
+                  options={usable.map(({ id, name }) => ({ value: id, label: name, icon: IconKey }))}
                   actions={
                     <>
                       {identity?.public_key && (
                         <IconButton label="Copy public key" className="size-8" onClick={() => void copyPublicKey(identity)}>
-                          <Copy size={14} aria-hidden />
+                          <IconCopy size={14} aria-hidden />
                         </IconButton>
                       )}
                       <Button className="h-8" onClick={() => setAdding(true)}>
-                        <Plus size={14} aria-hidden /> New key
+                        <IconPlus size={14} aria-hidden /> New key
                       </Button>
                     </>
                   }
@@ -158,28 +158,28 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
             </FormSection>
           </div>
           <div className="flex min-w-0 flex-col gap-5">
-            <FormSection title="Connection" icon={Cable}>
+            <FormSection title="Connection" icon={IconPlugConnected}>
               <SelectField
                 label="Session"
                 hint={SESSION_HINTS[draft.session_mode]}
                 value={draft.session_mode}
                 onChange={(mode) => void chooseMode(mode as HostDraft["session_mode"])}
                 options={[
-                  { value: "direct", label: "Direct SSH", icon: ArrowRight },
-                  { value: "tmux", label: "Direct SSH with tmux", icon: PanelsTopLeft },
-                  { value: "relay", label: "SSH through your server (relay)", icon: Waypoints },
-                  { value: "managed", label: "Managed by your server", icon: ServerCog },
+                  { value: "direct", label: "Direct SSH", icon: IconArrowRight },
+                  { value: "tmux", label: "Direct SSH with tmux", icon: IconLayout },
+                  { value: "relay", label: "SSH through your server (relay)", icon: IconRoute },
+                  { value: "managed", label: "Managed by your server", icon: IconServerCog },
                 ]}
               />
             </FormSection>
-            <FormSection title="Organization" icon={Folder}>
+            <FormSection title="Organization" icon={IconFolder}>
               <SelectField
                 label="Group"
                 value={draft.group_id ?? NONE}
                 onChange={(id) => set({ group_id: id || null })}
                 options={[
-                  { value: NONE, label: "No group", icon: FolderMinus },
-                  ...groups.map(({ id, name }) => ({ value: id, label: name, icon: Folder })),
+                  { value: NONE, label: "No group", icon: IconFolderMinus },
+                  ...groups.map(({ id, name }) => ({ value: id, label: name, icon: IconFolder })),
                 ]}
               />
               <TextField label="Tags" hint="Separated by commas." value={tags} onChange={setTags} />
@@ -205,7 +205,7 @@ function keyHint(available: number, identity: Identity | undefined): string {
   return available ? "Choose the key this host accepts." : "Create or import a key to continue.";
 }
 
-function FormSection({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
+function FormSection({ title, icon: Icon, children }: { title: string; icon: TablerIcon; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">

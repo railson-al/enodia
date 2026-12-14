@@ -1,4 +1,4 @@
-import { Copy, Minus, PanelLeft, Square, X, type LucideIcon } from "lucide-react";
+import { IconCopy, IconLayoutSidebar, IconMinus, IconSquare, IconX, type TablerIcon } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 import { IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
@@ -32,7 +32,7 @@ export function TitleBar({ sidebar, children }: Props) {
         )}
         {sidebar && (
           <IconButton label={sidebar.open ? "Hide sidebar" : "Show sidebar"} className="ml-1" onClick={toggleSidebar}>
-            <PanelLeft size={16} aria-hidden />
+            <IconLayoutSidebar size={16} aria-hidden />
           </IconButton>
         )}
         <span data-tauri-drag-region className={cn("truncate text-body font-semibold", !sidebar && "pl-2")}>
@@ -62,7 +62,7 @@ function Controls({ chrome, side, maximized }: { chrome: WindowChrome | null; si
     >
       {controls.map((control) => {
         const restore = control === "maximize" && maximized;
-        const Icon: LucideIcon = control === "minimize" ? Minus : control === "close" ? X : restore ? Copy : Square;
+        const Icon: TablerIcon = control === "minimize" ? IconMinus : control === "close" ? IconX : restore ? IconCopy : IconSquare;
         return (
           <button
             key={control}

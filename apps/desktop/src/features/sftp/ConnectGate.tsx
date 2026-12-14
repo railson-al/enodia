@@ -5,7 +5,7 @@ import { FormBody } from "@/components/ui/Dialog";
 import { SecretField } from "@/components/ui/Field";
 import { HostKeyReview } from "@/features/terminal/HostKeyReview";
 import type { EnodiaError } from "@/types";
-import { Unplug } from "lucide-react";
+import { IconPlugConnectedX } from "@tabler/icons-react";
 
 interface Props {
   error: EnodiaError;
@@ -53,7 +53,7 @@ export function ConnectGate({ error, pending, onConnect, onCancel }: Props) {
     );
   }
   return (
-    <EmptyState icon={Unplug} title={error.message}>
+    <EmptyState icon={IconPlugConnectedX} title={error.message}>
       <Button variant="primary" pending={pending} onClick={() => onConnect(null)}>
         Connect
       </Button>

@@ -1,4 +1,4 @@
-import { Plus, SquareTerminal, X } from "lucide-react";
+import { IconPlus, IconTerminal2, IconX } from "@tabler/icons-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusDot } from "@/components/shared/StatusDot";
@@ -19,7 +19,7 @@ export function Workspace() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="relative min-h-0 flex-1">
         {tabs.length === 0 && (
-          <EmptyState icon={SquareTerminal} title="No open sessions" description="Choose a host, or start a local terminal.">
+          <EmptyState icon={IconTerminal2} title="No open sessions" description="Choose a host, or start a local terminal.">
             <Button onClick={() => openTab("Local", { type: "local" })}>New local terminal</Button>
           </EmptyState>
         )}
@@ -152,7 +152,7 @@ export function TabBar() {
                     void closeTab(tab.id);
                   }}
                 >
-                  <X size={12} aria-hidden />
+                  <IconX size={12} aria-hidden />
                 </IconButton>
               </div>
             </ContextActions>
@@ -160,7 +160,7 @@ export function TabBar() {
         })}
       </div>
       <IconButton label="New local terminal" className="mx-0.5 self-center" onClick={() => openTab("Local", { type: "local" })}>
-        <Plus size={16} aria-hidden />
+        <IconPlus size={16} aria-hidden />
       </IconButton>
       <div data-tauri-drag-region className="min-w-8 flex-1" />
       <WorkspaceMenu />

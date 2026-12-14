@@ -1,4 +1,4 @@
-import { Code, Play, Plus, TextCursorInput } from "lucide-react";
+import { IconCode, IconCursorText, IconPlayerPlay, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchInput, SidebarHeader } from "@/components/shared/SidebarHeader";
@@ -38,12 +38,12 @@ export function SnippetsSidebar() {
     <>
       <SidebarHeader title="Snippets">
         <IconButton label="New snippet" onClick={() => setEditing("new")}>
-          <Plus size={16} aria-hidden />
+          <IconPlus size={16} aria-hidden />
         </IconButton>
       </SidebarHeader>
       <SearchInput label="Search snippets" value={query} onChange={setQuery} />
       {shown.length === 0 ? (
-        <EmptyState icon={Code} title={query ? "No matching snippets" : "No snippets yet"} description={query ? undefined : "Save commands you use often."}>
+        <EmptyState icon={IconCode} title={query ? "No matching snippets" : "No snippets yet"} description={query ? undefined : "Save commands you use often."}>
           {!query && (
             <Button variant="primary" onClick={() => setEditing("new")}>
               Add snippet
@@ -62,10 +62,10 @@ export function SnippetsSidebar() {
                     <p className="truncate font-mono text-meta text-subtle">{snippet.body}</p>
                   </div>
                   <IconButton label={`Insert ${snippet.title}`} onClick={() => report(insertSnippet(snippet))}>
-                    <TextCursorInput size={14} aria-hidden />
+                    <IconCursorText size={14} aria-hidden />
                   </IconButton>
                   <IconButton label={`Run ${snippet.title}`} onClick={() => report(runSnippet(snippet))}>
-                    <Play size={14} aria-hidden />
+                    <IconPlayerPlay size={14} aria-hidden />
                   </IconButton>
                   <ActionMenu label={`Actions for ${snippet.title}`} items={items} />
                 </li>

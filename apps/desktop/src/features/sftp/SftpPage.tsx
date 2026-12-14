@@ -1,4 +1,7 @@
-import { ArrowUp, CornerDownRight, File, FileQuestion, Folder, FolderPlus, FolderTree, RefreshCw, Upload } from "lucide-react";
+import {
+  IconArrowUp, IconCornerDownRight, IconFile, IconFileUnknown, IconFolder, IconFolderPlus, IconSitemap,
+  IconRefresh, IconUpload,
+} from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -41,7 +44,7 @@ export function SftpPage() {
           <Browser key={host.id} hostId={host.id} />
         ) : (
           <EmptyState
-            icon={FolderTree}
+            icon={IconSitemap}
             title={hosts.length ? "Choose a host to browse its files" : "No hosts yet"}
             description={hosts.length ? undefined : "Add a host first, then browse its files here."}
           />
@@ -52,7 +55,7 @@ export function SftpPage() {
   );
 }
 
-const ICONS = { directory: Folder, file: File, symlink: CornerDownRight, other: FileQuestion };
+const ICONS = { directory: IconFolder, file: IconFile, symlink: IconCornerDownRight, other: IconFileUnknown };
 
 function Browser({ hostId }: { hostId: string }) {
   const [listing, setListing] = useState<Listing | null>(null);
@@ -166,10 +169,10 @@ function Browser({ hostId }: { hostId: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
         <IconButton label="Parent folder" disabled={directory === "/"} onClick={() => void load(joinPath(directory, ".."))}>
-          <ArrowUp size={16} aria-hidden />
+          <IconArrowUp size={16} aria-hidden />
         </IconButton>
         <IconButton label="Refresh" onClick={() => void load(directory)}>
-          <RefreshCw size={16} className={cn(pending && "animate-spin")} aria-hidden />
+          <IconRefresh size={16} className={cn(pending && "animate-spin")} aria-hidden />
         </IconButton>
         <nav aria-label="Path" className="flex min-w-0 flex-1 items-center overflow-x-auto text-body [scrollbar-width:none]">
           {breadcrumbs(directory).map((step, index, all) => (
@@ -197,10 +200,10 @@ function Browser({ hostId }: { hostId: string }) {
           </>
         )}
         <IconButton label="New folder" onClick={() => setNaming({ from: null })}>
-          <FolderPlus size={16} aria-hidden />
+          <IconFolderPlus size={16} aria-hidden />
         </IconButton>
         <Button onClick={() => void act(() => ipc.sftp.upload(hostId, directory))}>
-          <Upload size={14} aria-hidden /> Upload…
+          <IconUpload size={14} aria-hidden /> Upload…
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
@@ -210,7 +213,7 @@ function Browser({ hostId }: { hostId: string }) {
           </p>
         )}
         {listing.entries.length === 0 ? (
-          <EmptyState icon={Folder} title="This folder is empty" />
+          <EmptyState icon={IconFolder} title="This folder is empty" />
         ) : (
           <table className="w-full table-fixed text-left text-body">
             <thead className="sticky top-0 z-10 bg-surface text-label text-muted">

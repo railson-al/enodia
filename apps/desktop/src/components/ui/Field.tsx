@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import { RadioGroup } from "radix-ui";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "./cn";
@@ -104,7 +104,7 @@ interface SegmentedProps<T extends string> {
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string; icon: LucideIcon }[];
+  options: { value: T; label: string; icon: TablerIcon }[];
 }
 
 /** Two or three choices that decide what the rest of the form asks. */

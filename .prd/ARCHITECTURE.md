@@ -25,7 +25,7 @@ flowchart TB
 | Camada | Escolha proposta |
 |---|---|
 | Desktop | Tauri 2, React, TypeScript, Vite, Tailwind, shadcn/ui + Radix |
-| UI state | Zustand (estado de apresentação), react-resizable-panels, TanStack Virtual, Lucide |
+| UI state | Zustand (estado de apresentação), react-resizable-panels, TanStack Virtual, Tabler Icons |
 | Terminal | @xterm/xterm + fit; renderer acelerado opcional com fallback |
 | Runtime | Rust stable, Tokio, tokio-util CancellationToken, Serde, thiserror, tracing |
 | SSH/SFTP | russh, russh-sftp; geração/parsing de chave via bibliotecas compatíveis (ex. ssh-key) |

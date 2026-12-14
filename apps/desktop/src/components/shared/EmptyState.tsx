@@ -1,8 +1,8 @@
-import type { LucideIcon } from "lucide-react";
+import type { TablerIcon } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
 interface Props {
-  icon: LucideIcon;
+  icon: TablerIcon;
   title: string;
   description?: string;
   children?: ReactNode;

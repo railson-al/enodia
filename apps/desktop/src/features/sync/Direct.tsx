@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, CircleDashed, LoaderCircle } from "lucide-react";
+import { IconAlertCircle, IconCircleCheck, IconCircleDashed, IconLoader2 } from "@tabler/icons-react";
 import { useState } from "react";
 import { Section } from "@/components/shared/Section";
 import { Button } from "@/components/ui/Button";
@@ -110,10 +110,10 @@ export function Direct({ status, devices }: { status: PeersStatus | null; device
 }
 
 function PeerIcon({ peer }: { peer: PeerInfo }) {
-  if (peer.connected && peer.syncing) return <LoaderCircle size={14} className="shrink-0 animate-spin text-muted" aria-hidden />;
-  if (peer.connected) return <CircleCheck size={14} className="shrink-0 text-success" aria-hidden />;
-  if (peer.error?.code === "permission_denied") return <CircleAlert size={14} className="shrink-0 text-danger" aria-hidden />;
-  return <CircleDashed size={14} className="shrink-0 text-subtle" aria-hidden />;
+  if (peer.connected && peer.syncing) return <IconLoader2 size={14} className="shrink-0 animate-spin text-muted" aria-hidden />;
+  if (peer.connected) return <IconCircleCheck size={14} className="shrink-0 text-success" aria-hidden />;
+  if (peer.error?.code === "permission_denied") return <IconAlertCircle size={14} className="shrink-0 text-danger" aria-hidden />;
+  return <IconCircleDashed size={14} className="shrink-0 text-subtle" aria-hidden />;
 }
 
 export function describePeer(peer: PeerInfo): string {

@@ -1,7 +1,8 @@
 import {
-  Box, Building2, Bug, ChartNoAxesColumn, Cloud, Container, Cpu, Database, FlaskConical, Globe, HardDrive, House,
-  Laptop, Lock, Mail, Monitor, Network, Rocket, Router, Server, Shield, Star, Terminal, Zap, type LucideIcon,
-} from "lucide-react";
+  IconArchive, IconBolt, IconBox, IconBug, IconBuilding, IconChartBar, IconCloud, IconContainer, IconCpu, IconDatabase,
+  IconDeviceDesktop, IconDeviceLaptop, IconFlask, IconHome, IconLock, IconMail, IconNetwork, IconRocket,
+  IconRouter, IconServer2, IconShield, IconStar, IconTerminal, IconWorld, type TablerIcon,
+} from "@tabler/icons-react";
 
 export interface Choice {
   /** Saved with the host, so a name never changes meaning. */
@@ -11,31 +12,31 @@ export interface Choice {
 
 export const DEFAULT_ICON = "server";
 
-export const HOST_ICONS: (Choice & { icon: LucideIcon })[] = [
-  { value: DEFAULT_ICON, label: "Server", icon: Server },
-  { value: "database", label: "Database", icon: Database },
-  { value: "storage", label: "Storage", icon: HardDrive },
-  { value: "container", label: "Container", icon: Container },
-  { value: "box", label: "Box", icon: Box },
-  { value: "cloud", label: "Cloud", icon: Cloud },
-  { value: "web", label: "Web", icon: Globe },
-  { value: "network", label: "Network", icon: Network },
-  { value: "router", label: "Router", icon: Router },
-  { value: "shield", label: "Firewall", icon: Shield },
-  { value: "lock", label: "Bastion", icon: Lock },
-  { value: "mail", label: "Mail", icon: Mail },
-  { value: "metrics", label: "Metrics", icon: ChartNoAxesColumn },
-  { value: "worker", label: "Worker", icon: Zap },
-  { value: "compute", label: "Compute", icon: Cpu },
-  { value: "terminal", label: "Terminal", icon: Terminal },
-  { value: "production", label: "Production", icon: Rocket },
-  { value: "staging", label: "Staging", icon: FlaskConical },
-  { value: "debug", label: "Debug", icon: Bug },
-  { value: "desktop", label: "Desktop", icon: Monitor },
-  { value: "laptop", label: "Laptop", icon: Laptop },
-  { value: "home", label: "Home", icon: House },
-  { value: "office", label: "Office", icon: Building2 },
-  { value: "star", label: "Favorite", icon: Star },
+export const HOST_ICONS: (Choice & { icon: TablerIcon })[] = [
+  { value: DEFAULT_ICON, label: "Server", icon: IconServer2 },
+  { value: "database", label: "Database", icon: IconDatabase },
+  { value: "storage", label: "Storage", icon: IconArchive },
+  { value: "container", label: "Container", icon: IconContainer },
+  { value: "box", label: "Box", icon: IconBox },
+  { value: "cloud", label: "Cloud", icon: IconCloud },
+  { value: "web", label: "Web", icon: IconWorld },
+  { value: "network", label: "Network", icon: IconNetwork },
+  { value: "router", label: "Router", icon: IconRouter },
+  { value: "shield", label: "Firewall", icon: IconShield },
+  { value: "lock", label: "Bastion", icon: IconLock },
+  { value: "mail", label: "Mail", icon: IconMail },
+  { value: "metrics", label: "Metrics", icon: IconChartBar },
+  { value: "worker", label: "Worker", icon: IconBolt },
+  { value: "compute", label: "Compute", icon: IconCpu },
+  { value: "terminal", label: "Terminal", icon: IconTerminal },
+  { value: "production", label: "Production", icon: IconRocket },
+  { value: "staging", label: "Staging", icon: IconFlask },
+  { value: "debug", label: "Debug", icon: IconBug },
+  { value: "desktop", label: "Desktop", icon: IconDeviceDesktop },
+  { value: "laptop", label: "Laptop", icon: IconDeviceLaptop },
+  { value: "home", label: "Home", icon: IconHome },
+  { value: "office", label: "Office", icon: IconBuilding },
+  { value: "star", label: "Favorite", icon: IconStar },
 ];
 
 export const HOST_COLORS: Choice[] = [
@@ -49,8 +50,8 @@ export const HOST_COLORS: Choice[] = [
   { value: "pink", label: "Pink" },
 ];
 
-export const hostIcon = (name: string | null): LucideIcon =>
-  HOST_ICONS.find(({ value }) => value === name)?.icon ?? Server;
+export const hostIcon = (name: string | null): TablerIcon =>
+  HOST_ICONS.find(({ value }) => value === name)?.icon ?? IconServer2;
 
 /** A theme color, or nothing for the default and for names this version does not know. */
 export const hostColor = (name: string | null): string | undefined =>

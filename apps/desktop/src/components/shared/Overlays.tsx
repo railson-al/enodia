@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { IconX } from "@tabler/icons-react";
 import { AlertDialog } from "radix-ui";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
@@ -55,7 +55,7 @@ export function Toasts() {
             {toast.message}
           </p>
           <IconButton label="Dismiss" onClick={() => dismiss(toast.id)}>
-            <X size={14} aria-hidden />
+            <IconX size={14} aria-hidden />
           </IconButton>
         </div>
       ))}

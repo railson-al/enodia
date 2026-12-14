@@ -63,7 +63,7 @@ Resolver `system` com `prefers-color-scheme`, atualizar tema sem reiniciar sess�
 - Terminal: JetBrains Mono se distribuída com licença adequada, ou SF Mono / Cascadia Mono / monospace local; ligatures opt-in e fallback Unicode.
 - Escala: 11px metadados; 12px labels; 13px corpo compacto; 14px campos e listas; 16px títulos de painel; 20px títulos de tela. Terminal padrão 13px, configurável 10–24px. Line-height UI 1.4–1.5; terminal inicial 1.2 a validar.
 - Espaçamento base 4px: 4, 8, 12, 16, 24, 32. Raios 4px controls, 6px menus, 8px dialogs. Bordas 1px; sombras reservadas a overlays.
-- Ícones Lucide 16px padrão, 18–20px activity bar, 24px empty states. Ícone funcional tem nome acessível e tooltip.
+- Ícones Tabler (ADR-009) 16px padrão, 18–20px activity bar, 24px empty states. Ícone funcional tem nome acessível e tooltip.
 - Transições 100–180ms para hover/menu; sem animação de terminal, layout animado pesado ou flash. Respeitar `prefers-reduced-motion`.
 
 ## 4. App shell e layout

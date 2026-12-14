@@ -1,4 +1,4 @@
-import { EllipsisVertical } from "lucide-react";
+import { IconDotsVertical } from "@tabler/icons-react";
 import { ContextMenu, DropdownMenu } from "radix-ui";
 import { Fragment, type MouseEvent, type ReactElement } from "react";
 import { IconButton } from "./Button";
@@ -47,7 +47,7 @@ export function ActionMenu({ label, items, className }: { label: string; items: 
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <IconButton label={label} className={cn("size-6", className)}>
-          <EllipsisVertical size={14} aria-hidden />
+          <IconDotsVertical size={14} aria-hidden />
         </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

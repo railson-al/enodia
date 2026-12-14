@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { IconX } from "@tabler/icons-react";
 import { Dialog as Radix } from "radix-ui";
 import type { FormEvent, ReactNode } from "react";
 import { Button, IconButton } from "./Button";
@@ -35,7 +35,7 @@ export function Dialog({ title, description, onClose, children, className }: Pro
             </div>
             <Radix.Close asChild>
               <IconButton label="Close">
-                <X size={16} aria-hidden />
+                <IconX size={16} aria-hidden />
               </IconButton>
             </Radix.Close>
           </header>

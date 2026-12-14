@@ -1,4 +1,4 @@
-import { Lock } from "lucide-react";
+import { IconLock } from "@tabler/icons-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormBody } from "@/components/ui/Dialog";
@@ -93,7 +93,7 @@ export function UnlockForm() {
           onSubmit={() => unlock(password)}
         >
           <p className="flex items-center gap-2 text-body text-muted">
-            <Lock size={14} aria-hidden /> Unlock your vault to access credentials.
+            <IconLock size={14} aria-hidden /> Unlock your vault to access credentials.
           </p>
           <SecretField label="Master password" value={password} onChange={setPassword} />
         </FormBody>

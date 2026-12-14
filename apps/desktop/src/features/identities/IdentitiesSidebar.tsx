@@ -1,4 +1,4 @@
-import { KeyRound, Plus, RectangleEllipsis } from "lucide-react";
+import { IconKey, IconPassword, IconPlus } from "@tabler/icons-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SidebarHeader } from "@/components/shared/SidebarHeader";
@@ -48,11 +48,11 @@ export function IdentitiesSidebar() {
     <>
       <SidebarHeader title="Identities">
         <IconButton label="Add identity" onClick={() => setAdding(true)}>
-          <Plus size={16} aria-hidden />
+          <IconPlus size={16} aria-hidden />
         </IconButton>
       </SidebarHeader>
       {identities.length === 0 ? (
-        <EmptyState icon={KeyRound} title="No identities yet" description="Generate a key or save a password to reuse across hosts.">
+        <EmptyState icon={IconKey} title="No identities yet" description="Generate a key or save a password to reuse across hosts.">
           <Button variant="primary" onClick={() => setAdding(true)}>
             Add identity
           </Button>
@@ -65,9 +65,9 @@ export function IdentitiesSidebar() {
               <ContextActions key={identity.id} items={items}>
                 <li className="flex items-start gap-2 py-1.5 pr-1 pl-3 hover:bg-raised data-[state=open]:bg-raised">
                   {identity.kind === "key" ? (
-                    <KeyRound size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Key" />
+                    <IconKey size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Key" />
                   ) : (
-                    <RectangleEllipsis size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Password" />
+                    <IconPassword size={14} className="mt-0.5 shrink-0 text-subtle" aria-label="Password" />
                   )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-body">{identity.name}</p>

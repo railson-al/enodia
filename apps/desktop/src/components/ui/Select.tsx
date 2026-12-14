@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, type LucideIcon } from "lucide-react";
+import { IconCheck, IconSelector, type TablerIcon } from "@tabler/icons-react";
 import { Select as Radix } from "radix-ui";
 import { cn } from "./cn";
 import { MENU_CONTENT, MENU_ITEM } from "./menuStyles";
@@ -6,7 +6,7 @@ import { MENU_CONTENT, MENU_ITEM } from "./menuStyles";
 export interface Option {
   value: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: TablerIcon;
 }
 
 interface Props {
@@ -46,7 +46,7 @@ export function Select({ value, onChange, options, placeholder, compact, ...prop
           <Radix.Value>{selected?.label ?? placeholder}</Radix.Value>
         </span>
         <span className="flex w-7 shrink-0 items-center justify-center self-stretch border-l border-control text-muted" aria-hidden>
-          <ChevronsUpDown size={14} />
+          <IconSelector size={14} />
         </span>
       </Radix.Trigger>
       <Radix.Portal>
@@ -66,7 +66,7 @@ export function Select({ value, onChange, options, placeholder, compact, ...prop
                   <Radix.ItemText>{option.label}</Radix.ItemText>
                 </span>
                 <Radix.ItemIndicator className="shrink-0 text-muted">
-                  <Check size={14} aria-hidden />
+                  <IconCheck size={14} aria-hidden />
                 </Radix.ItemIndicator>
               </Radix.Item>
             ))}

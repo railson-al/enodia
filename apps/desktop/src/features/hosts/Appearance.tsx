@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "lucide-react";
+import { IconCheck, IconChevronDown } from "@tabler/icons-react";
 import { Popover, RadioGroup } from "radix-ui";
 import { createElement, useId, useState, type ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
@@ -59,7 +59,7 @@ export function AppearancePicker({ value, onChange }: { value: Appearance; onCha
               className={cn("flex size-5 items-center justify-center rounded-full text-bg", !name && "border border-control text-text")}
             >
               <RadioGroup.Indicator>
-                <Check size={12} strokeWidth={3} aria-hidden />
+                <IconCheck size={12} stroke={3} aria-hidden />
               </RadioGroup.Indicator>
             </span>
           </RadioGroup.Item>
@@ -101,7 +101,7 @@ export function AppearanceButton({ value, onChange }: { value: Appearance; onCha
           className="flex h-8 items-center justify-center gap-1 rounded-control border border-control bg-raised px-1.5 transition-colors duration-100 hover:bg-selected data-[state=open]:bg-selected"
         >
           <HostIcon host={value} />
-          <ChevronDown size={12} className="text-muted" aria-hidden />
+          <IconChevronDown size={12} className="text-muted" aria-hidden />
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Content align="start" sideOffset={4} aria-label="Icon and color" className={cn(MENU_CONTENT, "w-60 p-3")}>

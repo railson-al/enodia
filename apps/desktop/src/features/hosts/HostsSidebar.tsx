@@ -1,4 +1,7 @@
-import { ChevronDown, ChevronRight, FileDown, Folder, FolderPlus, Plus, Server, SquareTerminal } from "lucide-react";
+import {
+  IconChevronDown, IconChevronRight, IconFileDownload, IconFolder, IconFolderPlus, IconPlus, IconServer2,
+  IconTerminal2,
+} from "@tabler/icons-react";
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchInput, SidebarHeader } from "@/components/shared/SidebarHeader";
@@ -169,24 +172,24 @@ export function HostsSidebar() {
     <>
       <SidebarHeader title="Hosts">
         <IconButton label="New local terminal" onClick={() => openTab("Local", { type: "local" })}>
-          <SquareTerminal size={16} aria-hidden />
+          <IconTerminal2 size={16} aria-hidden />
         </IconButton>
         <IconButton label="Import SSH config" onClick={() => setEditing({ type: "import" })}>
-          <FileDown size={16} aria-hidden />
+          <IconFileDownload size={16} aria-hidden />
         </IconButton>
         <IconButton label="New group" onClick={() => setEditing({ type: "group" })}>
-          <FolderPlus size={16} aria-hidden />
+          <IconFolderPlus size={16} aria-hidden />
         </IconButton>
         <IconButton label="New host" onClick={() => setEditing({ type: "host" })}>
-          <Plus size={16} aria-hidden />
+          <IconPlus size={16} aria-hidden />
         </IconButton>
       </SidebarHeader>
       <SearchInput label={HOST_SEARCH_LABEL} value={query} onChange={setQuery} />
       {rows.length === 0 && !loading ? (
         query ? (
-          <EmptyState icon={Server} title="No matching hosts" />
+          <EmptyState icon={IconServer2} title="No matching hosts" />
         ) : (
-          <EmptyState icon={Server} title="No hosts yet" description="Add a host or import your SSH config.">
+          <EmptyState icon={IconServer2} title="No hosts yet" description="Add a host or import your SSH config.">
             <Button variant="primary" onClick={() => setEditing({ type: "host" })}>
               Add host
             </Button>
@@ -248,8 +251,8 @@ export function HostsSidebar() {
                 >
                   {row.type === "group" ? (
                     <>
-                      {row.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-                      <Folder size={14} className="shrink-0 text-subtle" aria-hidden />
+                      {row.open ? <IconChevronDown size={14} aria-hidden /> : <IconChevronRight size={14} aria-hidden />}
+                      <IconFolder size={14} className="shrink-0 text-subtle" aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{name}</span>
                       <span className="text-meta text-subtle group-focus-within:hidden group-hover:hidden">{row.count}</span>
                       <ActionMenu

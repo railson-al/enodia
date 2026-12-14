@@ -1,4 +1,4 @@
-import { Copy, ShieldAlert, ShieldQuestion } from "lucide-react";
+import { IconCopy, IconShieldExclamation, IconShieldQuestion } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Field";
@@ -18,7 +18,7 @@ export function HostKeyReview({ details, onTrusted, onCancel }: Props) {
   const [verified, setVerified] = useState(false);
   const { pending, error, run } = useAction();
   const trust = () => run(() => ipc.knownHosts.trust(details).then(onTrusted));
-  const Icon = changed ? ShieldAlert : ShieldQuestion;
+  const Icon = changed ? IconShieldExclamation : IconShieldQuestion;
   return (
     <section aria-labelledby="host-key-title" className="flex w-full max-w-lg flex-col gap-3">
       <h2 id="host-key-title" className="flex items-center gap-2 text-panel font-medium">
@@ -72,7 +72,7 @@ function Row({ label, value, copy }: { label: string; value: string; copy?: bool
       </dd>
       {copy ? (
         <IconButton label="Copy fingerprint" onClick={() => void navigator.clipboard.writeText(value)}>
-          <Copy size={14} aria-hidden />
+          <IconCopy size={14} aria-hidden />
         </IconButton>
       ) : (
         <span />

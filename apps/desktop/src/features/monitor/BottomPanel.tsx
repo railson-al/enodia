@@ -1,4 +1,4 @@
-import { CircleAlert, Info, X } from "lucide-react";
+import { IconAlertCircle, IconInfoCircle, IconX } from "@tabler/icons-react";
 import { useRef, type KeyboardEvent } from "react";
 import { IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
@@ -92,7 +92,7 @@ export function BottomPanel() {
             <Short label="DISK" value={percentText(current?.disks[0]?.percent)} />
           </dl>
           <IconButton label="Close panel" side="top" onClick={() => useUi.setState({ panelOpen: false })}>
-            <X size={14} aria-hidden />
+            <IconX size={14} aria-hidden />
           </IconButton>
         </div>
         <div id="bottom-content" role="tabpanel" aria-labelledby={`bottom-${tab}`} className="min-h-0 flex-1 overflow-y-auto">
@@ -121,7 +121,7 @@ function Logs() {
   return (
     <ul aria-label="Messages" className="py-1" data-selectable>
       {log.toReversed().map(({ id, at, message, tone }) => {
-        const Icon = tone === "error" ? CircleAlert : Info;
+        const Icon = tone === "error" ? IconAlertCircle : IconInfoCircle;
         return (
           <li key={id} className="flex items-start gap-2 px-3 py-0.5 text-body">
             <Icon size={14} role="img" aria-label={tone === "error" ? "Error" : "Information"} className={cn("mt-0.5 shrink-0", tone === "error" ? "text-danger" : "text-subtle")} />

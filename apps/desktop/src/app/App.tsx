@@ -1,4 +1,6 @@
-import { Activity, CircleAlert, CloudOff, LoaderCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
+import {
+  IconActivity, IconAlertCircle, IconCloudOff, IconLoader2, IconLock, IconLockOpen, IconRefresh,
+} from "@tabler/icons-react";
 import { Tooltip } from "radix-ui";
 import { useEffect, type ReactNode } from "react";
 import { ConfirmDialog, Toasts } from "@/components/shared/Overlays";
@@ -82,7 +84,7 @@ function Main() {
     return (
       <Bare>
         <main className="flex h-full items-center justify-center text-muted">
-          {error ? <p role="alert">{error.message}</p> : <LoaderCircle className="animate-spin" aria-label="Loading" />}
+          {error ? <p role="alert">{error.message}</p> : <IconLoader2 className="animate-spin" aria-label="Loading" />}
         </main>
       </Bare>
     );
@@ -154,7 +156,7 @@ function Status({ locked }: { locked: boolean }) {
         className="flex items-center gap-1 hover:text-text"
         onClick={() => perform("toggle-panel")}
       >
-        <Activity size={12} aria-hidden /> Monitor
+        <IconActivity size={12} aria-hidden /> Monitor
       </button>
       <span className="flex-1" />
       {!locked && <SyncStatus />}
@@ -165,7 +167,7 @@ function Status({ locked }: { locked: boolean }) {
         onClick={() => void ipc.vault.lock()}
         aria-label={locked ? "Vault locked" : "Vault unlocked, lock now"}
       >
-        {locked ? <Lock size={12} aria-hidden /> : <LockOpen size={12} aria-hidden />}
+        {locked ? <IconLock size={12} aria-hidden /> : <IconLockOpen size={12} aria-hidden />}
         {locked ? "Vault locked" : "Vault unlocked"}
       </button>
     </>
@@ -175,7 +177,7 @@ function Status({ locked }: { locked: boolean }) {
 function SyncStatus() {
   const overview = useSync((s) => s.overview);
   const problem = overview?.revoked || (overview?.conflicts ?? 0) > 0;
-  const Icon = problem ? CircleAlert : syncIsOffline(overview) ? CloudOff : RefreshCw;
+  const Icon = problem ? IconAlertCircle : syncIsOffline(overview) ? IconCloudOff : IconRefresh;
   return (
     <button
       type="button"

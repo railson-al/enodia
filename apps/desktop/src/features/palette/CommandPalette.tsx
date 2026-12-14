@@ -1,5 +1,7 @@
 import { Command } from "cmdk";
-import { Code, CornerDownLeft, LayoutPanelLeft, Settings, Zap, type LucideIcon } from "lucide-react";
+import {
+  IconBolt, IconCode, IconCornerDownLeft, IconLayoutDashboard, IconSettings, type TablerIcon,
+} from "@tabler/icons-react";
 import { Dialog as Radix } from "radix-ui";
 import { useRef, type ReactNode } from "react";
 import { BINDINGS, bindingFor, prettyKeys, type Action } from "@/app/keybindings";
@@ -90,14 +92,14 @@ export function CommandPalette() {
                     <Item
                       key={action}
                       id={`action ${action}`}
-                      icon={Zap}
+                      icon={IconBolt}
                       label={BINDINGS[action].label}
                       detail={prettyKeys(bindingFor(action, custom))}
                       onSelect={choose(() => perform(action))}
                     />
                   ))}
                 {PAGES.map(({ view, label }) => (
-                  <Item key={view} id={`page ${view}`} icon={Settings} label={label} onSelect={choose(() => useUi.setState({ view, sidebarOpen: true }))} />
+                  <Item key={view} id={`page ${view}`} icon={IconSettings} label={label} onSelect={choose(() => useUi.setState({ view, sidebarOpen: true }))} />
                 ))}
               </Section>
               {snippets.length > 0 && (
@@ -106,7 +108,7 @@ export function CommandPalette() {
                     <Item
                       key={snippet.id}
                       id={`snippet ${snippet.id}`}
-                      icon={Code}
+                      icon={IconCode}
                       label={snippet.title}
                       keywords={snippet.tags}
                       onSelect={choose(() => void insertSnippet(snippet).catch((e: unknown) => notify(toError(e).message, "error")))}
@@ -117,7 +119,7 @@ export function CommandPalette() {
               {workspaces.length > 0 && (
                 <Section heading="Open workspace">
                   {workspaces.map((layout) => (
-                    <Item key={layout.id} id={`workspace ${layout.id}`} icon={LayoutPanelLeft} label={layout.name} onSelect={choose(() => openWorkspace(layout))} />
+                    <Item key={layout.id} id={`workspace ${layout.id}`} icon={IconLayoutDashboard} label={layout.name} onSelect={choose(() => openWorkspace(layout))} />
                   ))}
                 </Section>
               )}
@@ -142,7 +144,7 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
 
 interface ItemProps {
   id: string;
-  icon: LucideIcon;
+  icon: TablerIcon;
   color?: string;
   label: string;
   detail?: string;
@@ -161,7 +163,7 @@ function Item({ id, icon: Icon, color, label, detail, keywords = [], onSelect }:
       <Icon size={14} style={{ color }} className="shrink-0 text-subtle" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail && <span className="max-w-56 truncate text-label text-muted">{detail}</span>}
-      <CornerDownLeft size={12} className="invisible text-subtle group-data-[selected=true]:visible" aria-hidden />
+      <IconCornerDownLeft size={12} className="invisible text-subtle group-data-[selected=true]:visible" aria-hidden />
     </Command.Item>
   );
 }
