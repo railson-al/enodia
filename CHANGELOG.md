@@ -1,0 +1,19 @@
+# Changes
+
+Versions follow [SemVer](https://semver.org). Before 1.0 a minor version may change the sync
+protocol; the notes say so.
+
+## 0.1.0, not released
+
+First version.
+
+- SSH and local terminals with tabs, split panes and layouts that survive a restart.
+- Encrypted vault, Ed25519 key generation, key import, encrypted backup.
+- Hosts with nested groups and tags, import from OpenSSH configuration.
+- SFTP, snippets, command palette, custom shortcuts, light and dark themes.
+- tmux sessions.
+- Optional server: encrypted sync, SSH relay and managed sessions.
+- Direct sync between devices.
+- Monitoring of Linux hosts.
+
+Known limits are in the [README](README.md#known-limits).

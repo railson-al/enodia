@@ -1,0 +1,235 @@
+#![allow(clippy::unwrap_used, clippy::panic)]
+//! Runs against a disposable OpenSSH server:
+//! `scripts/with-openssh.sh cargo test -- --include-ignored`
+
+mod common;
+
+use common::*;
+use enodia_core::{
+    ErrorCode,
+    domain::{HostDraft, KnownHost},
+};
+use enodia_session::{SessionState, Size};
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture"]
+async fn unknown_host_is_reviewed_before_any_password_is_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let host = client.library().save_host(draft(None)).await.unwrap();
+
+    let id = open(&client, &host).await;
+    let error = wait_failure(&client, id, ErrorCode::HostKeyUnknown).await;
+    let details = *error.host_key.unwrap();
+    assert!(details.fingerprint.starts_with("SHA256:"));
+
+    let mut forged = details.clone();
+    forged.fingerprint = "SHA256:forged".into();
+    assert!(client.trust_host(forged).await.is_err());
+
+    client.trust_host(details).await.unwrap();
+    reconnect(&client, id).await;
+    wait_failure(&client, id, ErrorCode::CredentialRequired).await;
+    client
+        .authenticate_session(id, secret("wrong"), false)
+        .await
+        .unwrap();
+    wait_failure(&client, id, ErrorCode::AuthenticationFailed).await;
+    client
+        .authenticate_session(id, secret(PASSWORD), true)
+        .await
+        .unwrap();
+    wait_connected(&client, id).await;
+    // The saved identity is used by the next session without a prompt.
+    connect(&client, &client.library().host(host.id).await.unwrap()).await;
+}
+
+async fn wait_failure(
+    client: &enodia_client::Client,
+    id: uuid::Uuid,
+    code: ErrorCode,
+) -> enodia_core::Error {
+    let mut state = client.session(id).unwrap().watch();
+    let wait = state.wait_for(
+        |s| matches!(s, SessionState::Disconnected { error: Some(e), .. } if e.code == code),
+    );
+    let state = tokio::time::timeout(std::time::Duration::from_secs(30), wait).await;
+    failure(
+        state
+            .unwrap_or_else(|_| panic!("never failed with {code:?}"))
+            .unwrap()
+            .clone(),
+    )
+}
+
+async fn wait_connected(client: &enodia_client::Client, id: uuid::Uuid) {
+    let mut state = client.session(id).unwrap().watch();
+    let wait = state.wait_for(|s| matches!(s, SessionState::Connected));
+    tokio::time::timeout(std::time::Duration::from_secs(30), wait)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture"]
+async fn changed_host_key_blocks_before_authentication() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let identity = client
+        .add_password("p".into(), secret(PASSWORD))
+        .await
+        .unwrap();
+    let host = client
+        .library()
+        .save_host(draft(Some(identity.id)))
+        .await
+        .unwrap();
+    let other = enodia_ssh::keys::generate("other").unwrap();
+    let enodia_core::domain::Credential::Key {
+        public_key,
+        fingerprint,
+        algorithm,
+        ..
+    } = &other
+    else {
+        panic!()
+    };
+    client
+        .library()
+        .trust_host(KnownHost {
+            id: uuid::Uuid::nil(),
+            address: host.address.clone(),
+            port: host.port,
+            algorithm: algorithm.clone(),
+            fingerprint: fingerprint.clone(),
+            public_key: public_key.clone(),
+        })
+        .await
+        .unwrap();
+
+    let id = open(&client, &host).await;
+    let error = failure(settled(&client, id).await);
+    assert_eq!(error.code, ErrorCode::HostKeyChanged);
+    let mut details = *error.host_key.unwrap();
+    assert_eq!(details.previous_fingerprint.as_ref(), Some(fingerprint));
+    // Replacing needs the reviewed fingerprint.
+    let reviewed = details.previous_fingerprint.take();
+    assert!(client.trust_host(details.clone()).await.is_err());
+    details.previous_fingerprint = reviewed;
+    client.trust_host(details).await.unwrap();
+    connect(&client, &host).await;
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture"]
+async fn key_login_resize_unicode_interrupt_and_burst() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let pem = std::fs::read_to_string(std::env::var("ENODIA_TEST_SSH_KEY").unwrap()).unwrap();
+    let key = client
+        .import_key("k".into(), secret(&pem), None)
+        .await
+        .unwrap();
+    let host = client
+        .library()
+        .save_host(draft(Some(key.id)))
+        .await
+        .unwrap();
+    let id = connect(&client, &host).await;
+
+    client
+        .session(id)
+        .unwrap()
+        .resize(Size {
+            cols: 132,
+            rows: 43,
+        })
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let text = run(
+        &client,
+        id,
+        "stty size; printf '\\033[31mçé漢\\033[0m\\n'",
+        "漢\x1b[0m",
+    )
+    .await;
+    assert!(text.contains("43 132"), "{text}");
+
+    let session = client.session(id).unwrap();
+    session.write("sleep 60\n".into()).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    session.write("\x03".into()).await.unwrap();
+    run(&client, id, "echo ok$((40+2))", "ok42").await;
+
+    // 8 MB through a 2 MiB buffer: backpressure must keep every byte.
+    let text = run(&client, id, "seq -w 1 1000000; echo fi''n", "fin\r\n").await;
+    // Bash prints `ESC[?2004l CR` right before the first line, so CR splits too.
+    let numbers: Vec<u32> = text
+        .split(['\r', '\n'])
+        .filter(|l| l.len() == 7)
+        .filter_map(|l| l.parse().ok())
+        .collect();
+    let missing = (1..=1_000_000)
+        .zip(&numbers)
+        .find(|(want, got)| want != *got);
+    assert_eq!(missing, None);
+    assert_eq!(numbers.len(), 1_000_000);
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture"]
+async fn generated_key_is_refused_until_authorised_and_sessions_are_independent() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let password = client
+        .add_password("p".into(), secret(PASSWORD))
+        .await
+        .unwrap();
+    let host = client
+        .library()
+        .save_host(draft(Some(password.id)))
+        .await
+        .unwrap();
+    let (a, b) = (connect(&client, &host).await, connect(&client, &host).await);
+
+    let key = client.generate_key("gen".into()).await.unwrap();
+    let key_host = HostDraft {
+        name: "key".into(),
+        ..draft(Some(key.id))
+    };
+    let key_host = client.library().save_host(key_host).await.unwrap();
+    let c = open(&client, &key_host).await;
+    assert_eq!(
+        failure(settled(&client, c).await).code,
+        ErrorCode::AuthenticationFailed
+    );
+    let install = format!(
+        "echo '{}' >> ~/.ssh/authorized_keys; echo do''ne",
+        key.public_key.unwrap()
+    );
+    run(&client, a, &install, "done\r\n").await;
+    client.close_session(a);
+    reconnect(&client, c).await;
+    wait_connected(&client, c).await;
+    run(&client, b, "echo still$((1+1))", "still2").await;
+
+    let exit = client.session(b).unwrap();
+    exit.write("exit 3\n".into()).await.unwrap();
+    let mut state = exit.watch();
+    let ended = state
+        .wait_for(|s| matches!(s, SessionState::Disconnected { .. }))
+        .await
+        .unwrap()
+        .clone();
+    assert!(
+        matches!(
+            ended,
+            SessionState::Disconnected {
+                exit_code: Some(3),
+                error: None
+            }
+        ),
+        "{ended:?}"
+    );
+}

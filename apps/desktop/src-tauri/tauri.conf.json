@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Enodia",
+  "version": "0.1.0",
+  "identifier": "dev.enodia.desktop",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build"
+  },
+  "app": {
+    "windows": [
+      { "label": "main", "title": "Enodia", "width": 1280, "height": 800, "minWidth": 800, "minHeight": 500, "dragDropEnabled": false }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "A modern, open-source SSH client built with Rust",
+    "longDescription": "SSH terminals, files and snippets with an encrypted vault. Works offline. Optional encrypted sync between your own devices, directly or through your own server.",
+    "publisher": "Enodia contributors",
+    "homepage": "https://github.com/railson-al/enodia",
+    "license": "AGPL-3.0-only",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

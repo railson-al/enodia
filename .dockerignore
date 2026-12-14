@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/dist
+target
+tests
+docs
+.prd
+*.db*
+.env

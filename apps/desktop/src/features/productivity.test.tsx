@@ -1,0 +1,117 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Tooltip } from "radix-ui";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { App } from "@/app/App";
+import { useDialogs } from "@/stores/dialogs";
+import { useLibrary } from "@/stores/library";
+import { useTransfers } from "@/stores/transfers";
+import { useUi } from "@/stores/ui";
+import { useWorkspace } from "@/stores/workspace";
+import { fail, mockBackend } from "@/test/backend";
+import type { Host, ImportPreview, Transfer } from "@/types";
+import { breadcrumbs, formatMode, formatSize } from "./sftp/format";
+import { TransferQueue } from "./sftp/TransferQueue";
+import { withoutControls } from "./terminal/controller";
+
+beforeEach(() => {
+  for (const store of [useUi, useLibrary, useWorkspace, useDialogs, useTransfers]) {
+    (store.setState as (state: unknown, replace: true) => void)(store.getInitialState(), true);
+  }
+});
+afterEach(cleanup);
+
+const HOST: Host = {
+  id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
+  group_id: null, tags: ["nginx"], notes: "", session_mode: "direct", sort_order: 0,
+};
+
+test("formats remote metadata", () => {
+  expect(formatMode(0o750)).toBe("rwxr-x---");
+  expect(formatMode(0o644)).toBe("rw-r--r--");
+  expect(formatSize(1536)).toBe("1.5 KiB");
+  expect(formatSize(null)).toBe("—");
+  expect(breadcrumbs("/srv/www").map((s) => s.path)).toEqual(["/", "/srv", "/srv/www"]);
+});
+
+test("pasted escape sequences cannot leave bracketed paste", () => {
+  expect(withoutControls("a\x1b[201~\nb\tc\x9b")).toBe("a[201~\nb\tc");
+});
+
+test("the palette finds hosts by tag and restores focus on Escape", async () => {
+  mockBackend({ host_list: [HOST] });
+  render(<App />);
+  const search = await screen.findByRole("searchbox", { name: "Search hosts" });
+  search.focus();
+  await userEvent.keyboard("{Control>}k{/Control}");
+  await userEvent.type(await screen.findByRole("combobox"), "nginx");
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(document.activeElement).toBe(search));
+});
+
+test("a snippet never runs without a terminal and nothing runs on its own", async () => {
+  const calls = mockBackend({
+    snippet_list: [{ id: "s1", title: "Restart", description: "", body: "reboot", tags: [] }],
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Snippets" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Run Restart" }));
+  expect(await screen.findByText("Focus a connected terminal first.")).toBeTruthy();
+  expect(calls).not.toHaveBeenCalledWith("session_write", expect.anything());
+});
+
+test("an unknown host key is reviewed before browsing files", async () => {
+  const host_key = {
+    address: "prod.example", port: 22, algorithm: "ssh-ed25519", fingerprint: "SHA256:abc", public_key: "k", previous_fingerprint: null,
+  };
+  mockBackend({ host_list: [HOST], sftp_open: fail({ code: "host_key_unknown", host_key }) });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "SFTP" }));
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Host" }), "h1");
+  expect(await screen.findByText("SHA256:abc")).toBeTruthy();
+});
+
+test("replacing an existing file needs its own click", async () => {
+  const calls = mockBackend();
+  const transfer: Transfer = {
+    id: "t1", host_id: "h1", direction: "upload", name: "a.txt", remote: "/srv/a.txt", done: 0, total: 10,
+    state: { status: "failed", error: { code: "already_exists", message: "Exists.", retryable: false } },
+  };
+  useTransfers.getState().put(transfer);
+  render(
+    <Tooltip.Provider>
+      <TransferQueue />
+    </Tooltip.Provider>,
+  );
+  expect(screen.getByRole("alert").textContent).toBe("Exists.");
+  await userEvent.click(screen.getByRole("button", { name: "Replace" }));
+  expect(calls).toHaveBeenCalledWith("transfer_retry", { id: "t1", overwrite: true });
+});
+
+test("the import preview selects only new, valid hosts and flags the rest", async () => {
+  const base = { address: "a", port: 22, username: "u", identity_file: null, unsupported: [], duplicate: false, problem: null };
+  const preview: ImportPreview = {
+    hosts: [
+      { ...base, alias: "new" },
+      { ...base, alias: "old", duplicate: true },
+      { ...base, alias: "bad", problem: "Invalid." },
+      { ...base, alias: "jump", unsupported: ["ProxyJump"] },
+    ],
+    warnings: [], includes: ["conf.d/*"], has_known_hosts: false,
+  };
+  const calls = mockBackend({
+    openssh_preview: preview,
+    openssh_import: { hosts: 2, keys: 0, known_hosts: 0, skipped_keys: [] },
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Read ~/.ssh/config" }));
+  const list = await screen.findByRole("list", { name: "Hosts found" });
+  expect(within(list).getByText(/ProxyJump/)).toBeTruthy();
+  expect(calls).not.toHaveBeenCalledWith("openssh_includes", expect.anything());
+  await userEvent.click(screen.getByRole("button", { name: "Import 2 host(s)" }));
+  expect(calls).toHaveBeenCalledWith("openssh_import", {
+    selection: { aliases: ["new", "jump"], default_username: "", keys: false, known_hosts: false },
+  });
+});

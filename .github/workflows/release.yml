@@ -1,0 +1,55 @@
+# Builds installers as workflow artifacts. It never publishes anything: see docs/releasing.md.
+name: Release artifacts
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x64 }
+          - { os: macos-latest, name: macos-arm64 }
+          - { os: macos-15-intel, name: macos-x64 }
+          - { os: windows-latest, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev xdg-utils rpm
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir apps/desktop exec tauri build
+      - name: Collect and checksum
+        run: |
+          mkdir out
+          find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
+            -o -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' \) -exec cp {} out/ \;
+          cd out && test -n "$(ls)"
+          if command -v sha256sum; then sha256sum -- * > "SHA256SUMS-${{ matrix.name }}"
+          else shasum -a 256 -- * > "SHA256SUMS-${{ matrix.name }}"; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: "enodia-${{ matrix.name }}", path: out }
+
+  sbom:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: cargo install --locked cargo-cyclonedx
+      - run: scripts/sbom.sh out
+      - uses: actions/upload-artifact@v4
+        with: { name: enodia-sbom, path: out }

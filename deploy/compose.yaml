@@ -1,0 +1,43 @@
+# See docs/self-hosting.md. Copy .env.example to .env first.
+services:
+  enodia:
+    build:
+      context: ..
+      dockerfile: apps/server/Dockerfile
+    image: enodia-server
+    restart: unless-stopped
+    environment:
+      ENODIA_PUBLIC_URL: https://${ENODIA_HOST:?set ENODIA_HOST in .env}
+      # Caddy is the only one that can reach this container.
+      ENODIA_BEHIND_PROXY: "true"
+      ENODIA_STORAGE_MB: ${ENODIA_STORAGE_MB:-512}
+      ENODIA_RELAY: ${ENODIA_RELAY:-false}
+      ENODIA_MANAGED_SESSIONS: ${ENODIA_MANAGED_SESSIONS:-false}
+      ENODIA_DESTINATIONS: ${ENODIA_DESTINATIONS:-}
+      ENODIA_PRIVATE_DESTINATIONS: ${ENODIA_PRIVATE_DESTINATIONS:-false}
+      ENODIA_SESSION_TTL_HOURS: ${ENODIA_SESSION_TTL_HOURS:-24}
+    volumes:
+      - enodia-data:/data
+    expose: ["8470"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 512m
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [enodia]
+    environment:
+      ENODIA_HOST: ${ENODIA_HOST}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  enodia-data:
+  caddy-data:
+  caddy-config:

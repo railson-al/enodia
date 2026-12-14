@@ -1,0 +1,121 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Tooltip } from "radix-ui";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { HostKeyReview } from "@/features/terminal/HostKeyReview";
+import { useDialogs } from "@/stores/dialogs";
+import { useLibrary } from "@/stores/library";
+import { SIDEBAR, useUi } from "@/stores/ui";
+import { useWorkspace } from "@/stores/workspace";
+import { fail, mockBackend, UNLOCKED } from "@/test/backend";
+import type { Host } from "@/types";
+import { App } from "./App";
+import { resolveTheme } from "./theme";
+
+beforeEach(() => {
+  for (const store of [useUi, useLibrary, useWorkspace, useDialogs]) {
+    (store.setState as (state: unknown, replace: true) => void)(store.getInitialState(), true);
+  }
+});
+afterEach(cleanup);
+
+const HOST: Host = {
+  id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
+  group_id: null, tags: [], notes: "", session_mode: "direct", sort_order: 0,
+};
+
+test("first run requires a matching master password without a key store", async () => {
+  const calls = mockBackend({ vault_status: { ...UNLOCKED, state: "uninitialized", has_password: false } });
+  render(<App />);
+  const start = await screen.findByRole<HTMLButtonElement>("button", { name: "Start in local mode" });
+  expect(start.disabled).toBe(true);
+  await userEvent.type(screen.getByLabelText("Master password"), "correct horse");
+  expect(start.disabled).toBe(true);
+  await userEvent.type(screen.getByLabelText("Repeat master password"), "correct horse");
+  await userEvent.click(start);
+  expect(calls).toHaveBeenCalledWith("vault_create", { password: "correct horse", keychain: false });
+});
+
+test("a locked vault shows no library data and reports a wrong password", async () => {
+  mockBackend({
+    vault_status: { ...UNLOCKED, state: "locked" },
+    vault_unlock: fail({ code: "wrong_password", message: "The password is incorrect." }),
+  });
+  render(<App />);
+  await userEvent.type(await screen.findByLabelText("Master password"), "nope{Enter}");
+  expect((await screen.findByRole("alert")).textContent).toBe("The password is incorrect.");
+  expect(screen.queryByRole("tree")).toBeNull();
+});
+
+test("a host is created from the keyboard", async () => {
+  const calls = mockBackend();
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add host" }));
+  await userEvent.type(screen.getByLabelText("Address"), "db.example");
+  await userEvent.type(screen.getByLabelText("Username"), "admin");
+  await userEvent.clear(screen.getByLabelText("Port"));
+  await userEvent.type(screen.getByLabelText("Port"), "70000");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  await userEvent.clear(screen.getByLabelText("Port"));
+  await userEvent.type(screen.getByLabelText("Port"), "2222{Enter}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(calls).toHaveBeenCalledWith("host_save", {
+    host: expect.objectContaining({ address: "db.example", port: 2222, username: "admin" }) as unknown,
+  });
+});
+
+test("deleting a host asks first and focuses Cancel", async () => {
+  const calls = mockBackend({ host_list: [HOST] });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Production" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+  await userEvent.keyboard("{Enter}");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(calls).not.toHaveBeenCalledWith("host_delete", expect.anything());
+});
+
+test("a changed host key cannot be accepted without an explicit check", async () => {
+  const calls = mockBackend();
+  const trusted = vi.fn(() => Promise.resolve());
+  const details = {
+    address: "prod.example", port: 22, algorithm: "ssh-ed25519", fingerprint: "SHA256:new",
+    public_key: "key", previous_fingerprint: "SHA256:old",
+  };
+  render(
+    <Tooltip.Provider>
+      <HostKeyReview details={details} onTrusted={trusted} onCancel={() => {}} />
+    </Tooltip.Provider>,
+  );
+  expect(screen.getByText("SHA256:old")).toBeTruthy();
+  const replace = screen.getByRole<HTMLButtonElement>("button", { name: "Replace trusted key" });
+  expect(replace.disabled).toBe(true);
+  await userEvent.click(screen.getByRole("checkbox"));
+  await userEvent.click(replace);
+  expect(calls).toHaveBeenCalledWith("known_host_trust", { details });
+  expect(trusted).toHaveBeenCalledOnce();
+});
+
+test("the sidebar collapses and resizes from the keyboard", async () => {
+  mockBackend();
+  render(<App />);
+  const handle = await screen.findByRole("separator", { name: "Resize sidebar" });
+  handle.focus();
+  await userEvent.keyboard("{ArrowRight}");
+  expect(useUi.getState().sidebarWidth).toBe(SIDEBAR.initial + 16);
+  await userEvent.keyboard("{ArrowRight>20/}");
+  expect(useUi.getState().sidebarWidth).toBe(SIDEBAR.max);
+  await userEvent.click(screen.getByRole("button", { name: "Hosts" }));
+  expect(screen.queryByRole("complementary")).toBeNull();
+});
+
+test("system theme resolves from the OS preference", () => {
+  const matchMedia = vi.spyOn(window, "matchMedia");
+  matchMedia.mockReturnValue({ matches: false } as MediaQueryList);
+  expect(resolveTheme("light")).toBe("light");
+  expect(resolveTheme("system")).toBe("dark");
+  matchMedia.mockReturnValue({ matches: true } as MediaQueryList);
+  expect(resolveTheme("system")).toBe("light");
+  matchMedia.mockRestore();
+});

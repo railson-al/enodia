@@ -1,0 +1,18 @@
+[package]
+name = "enodia-protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ed25519-dalek.workspace = true
+enodia-core.workspace = true
+postcard.workspace = true
+serde.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
