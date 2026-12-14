@@ -88,10 +88,10 @@ Resolver `system` com `prefers-color-scheme`, atualizar tema sem reiniciar sess�
 
 | Região | Tamanho inicial / regra |
 |---|---|
-| Title bar | 32–38px; preservar controles nativos e área de drag por plataforma |
+| Title bar | 38px, desenhada pela aplicação (`TitleBar.tsx`) e contínua com sidebar e abas: controles da janela no lado configurado no sistema, alternar sidebar, abas. macOS mantém os controles nativos; área livre arrasta a janela |
 | Activity bar | 44px; Hosts, Sessions, SFTP, Identities, Snippets, Settings |
 | Sidebar | 240px inicial, 180–380px ajustável; recolhível |
-| Tab bar | 32px; overflow com scroll/menu; estado de conexão |
+| Tab bar | dentro da title bar; overflow com scroll/menu; estado de conexão |
 | Workspace | flexível, min pane 180×100px (ajustar em teste); split horizontal/vertical |
 | Bottom panel | 180px inicial, ajustável/recolhível; oculto por padrão até uso |
 | Status bar | 24px; informações compactas, sem dados secretos |

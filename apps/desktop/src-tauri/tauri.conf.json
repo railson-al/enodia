@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "Enodia", "width": 1280, "height": 800, "minWidth": 800, "minHeight": 500, "dragDropEnabled": false }
+      { "label": "main", "create": false, "title": "Enodia", "width": 1280, "height": 800, "minWidth": 800, "minHeight": 500, "dragDropEnabled": false }
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"

@@ -4,6 +4,8 @@ import { Dialog as Radix } from "radix-ui";
 import { useRef, type ReactNode } from "react";
 import { BINDINGS, bindingFor, prettyKeys, type Action } from "@/app/keybindings";
 import { perform } from "@/app/shortcuts";
+import { cn } from "@/components/ui/cn";
+import { keepOpenOnTitleBar, OVERLAY } from "@/components/ui/overlay";
 import { returnFocus } from "@/components/ui/returnFocus";
 import { insertSnippet } from "@/features/snippets/actions";
 import { openWorkspace } from "@/features/workspaces/WorkspaceMenu";
@@ -41,8 +43,9 @@ export function CommandPalette() {
   return (
     <Radix.Root open onOpenChange={(next) => useUi.setState({ paletteOpen: next })}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-40 bg-overlay" />
+        <Radix.Overlay className={cn(OVERLAY, "z-40")} />
         <Radix.Content
+          onPointerDownOutside={keepOpenOnTitleBar}
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             returnFocus(event);

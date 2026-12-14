@@ -2,23 +2,27 @@ import type { ReactNode } from "react";
 import { SIDEBAR, useUi } from "@/stores/ui";
 import { ActivityBar } from "./ActivityBar";
 import { ResizeHandle } from "./ResizeHandle";
+import { TitleBar } from "./TitleBar";
 
 const ACTIVITY_BAR = 44;
 
 interface Props {
   /** Full pages such as Settings use the sidebar's space too. */
   page?: boolean;
+  /** Shown in the title bar, next to the window controls. */
+  header: ReactNode;
   sidebar: ReactNode;
   status: ReactNode;
   children: ReactNode;
 }
 
-export function AppShell({ page, sidebar, status, children }: Props) {
+export function AppShell({ page, header, sidebar, status, children }: Props) {
   const open = useUi((s) => s.sidebarOpen) && !page;
   const width = useUi((s) => s.sidebarWidth);
   const setWidth = useUi((s) => s.setSidebarWidth);
   return (
     <div className="flex h-full flex-col">
+      <TitleBar sidebar={page ? undefined : { open, width: ACTIVITY_BAR + width }}>{header}</TitleBar>
       <div className="flex min-h-0 flex-1">
         <ActivityBar />
         {open && (

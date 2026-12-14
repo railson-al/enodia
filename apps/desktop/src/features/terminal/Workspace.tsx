@@ -17,7 +17,6 @@ export function Workspace() {
   const openTab = useWorkspace((s) => s.openTab);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TabBar />
       <div className="relative min-h-0 flex-1">
         {tabs.length === 0 && (
           <EmptyState icon={SquareTerminal} title="No open sessions" description="Choose a host, or start a local terminal.">
@@ -48,7 +47,8 @@ const selectAll = (input: HTMLInputElement | null) => {
   input?.select();
 };
 
-function TabBar() {
+/** Lives in the title bar; the space after the tabs moves the window. */
+export function TabBar() {
   const { tabs, activeTab, sessions, states, activateTab, moveTab, renameTab, openTab } = useWorkspace();
   const [renaming, setRenaming] = useState<string | null>(null);
   const dragged = useRef<string | null>(null);
@@ -93,7 +93,7 @@ function TabBar() {
   };
 
   return (
-    <div className="flex h-8 shrink-0 items-stretch border-b border-line bg-surface">
+    <div data-tauri-drag-region className="flex min-w-0 flex-1 items-stretch">
       <div role="tablist" aria-label="Sessions" className="flex min-w-0 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeTab;
@@ -162,6 +162,7 @@ function TabBar() {
       <IconButton label="New local terminal" className="mx-0.5 self-center" onClick={() => openTab("Local", { type: "local" })}>
         <Plus size={16} aria-hidden />
       </IconButton>
+      <div data-tauri-drag-region className="min-w-8 flex-1" />
       <WorkspaceMenu />
     </div>
   );

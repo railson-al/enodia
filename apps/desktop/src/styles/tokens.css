@@ -1,6 +1,7 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
+  --window-radius: 0;
   --bg: #15181e;
   --surface: #1c2029;
   --surface-raised: #242a35;
@@ -41,4 +42,8 @@
   --danger-solid: #b91c1c;
   --focus: #1d4ed8;
   --overlay: rgb(23 32 51 / 0.35);
+}
+
+:root[data-rounded] {
+  --window-radius: 10px;
 }

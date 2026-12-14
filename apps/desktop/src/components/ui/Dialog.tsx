@@ -3,6 +3,7 @@ import { Dialog as Radix } from "radix-ui";
 import type { FormEvent, ReactNode } from "react";
 import { Button, IconButton } from "./Button";
 import { cn } from "./cn";
+import { keepOpenOnTitleBar, OVERLAY } from "./overlay";
 import { returnFocus } from "./returnFocus";
 
 interface Props {
@@ -17,8 +18,9 @@ export function Dialog({ title, description, onClose, children, className }: Pro
   return (
     <Radix.Root open onOpenChange={(open) => !open && onClose()}>
       <Radix.Portal>
-        <Radix.Overlay className="fixed inset-0 z-40 bg-overlay" />
+        <Radix.Overlay className={cn(OVERLAY, "z-40")} />
         <Radix.Content
+          onPointerDownOutside={keepOpenOnTitleBar}
           onCloseAutoFocus={returnFocus}
           {...(description ? {} : { "aria-describedby": undefined })}
           className={cn(

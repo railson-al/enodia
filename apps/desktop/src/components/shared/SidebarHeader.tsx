@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 export function SidebarHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <header className="flex h-8 shrink-0 items-center justify-between border-b border-line pr-1 pl-3">
+    <header className="flex h-8 shrink-0 items-center justify-between pr-1 pl-3">
       <h2 className="text-meta font-medium tracking-wide text-subtle uppercase">{title}</h2>
       <div className="flex">{children}</div>
     </header>

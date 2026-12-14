@@ -23,6 +23,15 @@ export interface EnodiaError {
   host_key?: HostKeyDetails;
 }
 
+export type WindowControl = "minimize" | "maximize" | "close";
+
+export interface WindowChrome {
+  platform: "linux" | "macos" | "windows";
+  left: WindowControl[];
+  right: WindowControl[];
+  rounded: boolean;
+}
+
 export type SessionMode = "direct" | "tmux" | "relay" | "managed";
 
 export interface HostDraft {

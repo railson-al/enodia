@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type * as T from "@/types";
 
 export function toError(value: unknown): T.EnodiaError {
@@ -34,6 +35,17 @@ export function decodeFrame(buffer: ArrayBuffer): OutputFrame {
 }
 
 export const ipc = {
+  window: {
+    chrome: () => call<T.WindowChrome>("window_chrome"),
+    control: (control: T.WindowControl) => {
+      const window = getCurrentWindow();
+      if (control === "minimize") return window.minimize();
+      return control === "maximize" ? window.toggleMaximize() : window.close();
+    },
+    isMaximized: () => getCurrentWindow().isMaximized(),
+    isFullscreen: () => getCurrentWindow().isFullscreen(),
+    onResized: (handler: () => void) => getCurrentWindow().onResized(handler),
+  },
   clipboard: {
     /** Only for an explicit paste action. */
     read: () => call<string>("clipboard_read"),

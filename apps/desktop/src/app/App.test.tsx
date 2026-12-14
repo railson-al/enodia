@@ -134,6 +134,33 @@ test("tabs are renamed and closed from their menu", async () => {
   act(() => useWorkspace.setState({ tabs: [], activeTab: null }));
 });
 
+test("the title bar holds the tabs and the window controls", async () => {
+  const calls = mockBackend({
+    host_list: [HOST],
+    window_chrome: { platform: "linux", left: ["close", "minimize"], right: ["maximize"], rounded: true },
+  });
+  render(<App />);
+  await screen.findByRole("treeitem", { name: "Production" });
+  const bar = within(screen.getAllByRole("banner")[0]!);
+  await userEvent.click(await bar.findByRole("button", { name: "Minimize" }));
+  expect(calls).toHaveBeenCalledWith("plugin:window|minimize", expect.anything());
+  expect(bar.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Close window", "Minimize", "Hide sidebar", "New local terminal", "Workspaces", "Maximize",
+  ]);
+  expect(document.documentElement.hasAttribute("data-rounded")).toBe(true);
+
+  // The window stays movable and closable behind a dialog, without closing it.
+  await userEvent.click(screen.getAllByRole("button", { name: "New host" })[0]!);
+  const minimize = bar.getByRole("button", { name: "Minimize", hidden: true });
+  // Its style allows the click; jsdom loads no stylesheet.
+  await userEvent.setup({ pointerEventsCheck: 0 }).click(minimize);
+  expect(screen.getByRole("dialog", { name: "New host" })).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(bar.getByRole("button", { name: "Hide sidebar" }));
+  expect(screen.queryByRole("complementary")).toBeNull();
+});
+
 test("a changed host key cannot be accepted without an explicit check", async () => {
   const calls = mockBackend();
   const trusted = vi.fn(() => Promise.resolve());

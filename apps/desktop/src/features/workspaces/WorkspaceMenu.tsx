@@ -33,7 +33,7 @@ export function WorkspaceMenu() {
     <>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <IconButton label="Workspaces" className="mr-0.5 ml-auto self-center" disabled={!unlocked}>
+          <IconButton label="Workspaces" className="mr-1 self-center" disabled={!unlocked}>
             <LayoutPanelLeft size={16} aria-hidden />
           </IconButton>
         </DropdownMenu.Trigger>
