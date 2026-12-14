@@ -277,6 +277,7 @@ async fn tmux_sessions_outlive_the_client() {
     let forged = SessionSource::Host {
         host_id: host.id,
         tmux: Some("x; touch /tmp/pwned".into()),
+        managed: None,
     };
     assert!(client.open_session(open(forged)).await.is_err());
 }

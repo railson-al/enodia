@@ -3,10 +3,18 @@ import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { SelectField, TextArea, TextField } from "@/components/ui/Field";
 import { useAction } from "@/components/ui/useAction";
 import { ipc } from "@/services/ipc";
+import { confirm } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
 import type { Host, HostDraft } from "@/types";
 
 const NONE = "";
+
+const SESSION_HINTS: Record<HostDraft["session_mode"], string | undefined> = {
+  direct: undefined,
+  tmux: "Keeps running on the host after you disconnect. tmux must be installed there.",
+  relay: "Your server forwards the encrypted connection and cannot read it. The server must allow this host.",
+  managed: "Keeps running on your server, which can read the session. Another of your devices can continue it.",
+};
 
 interface Props {
   host?: Host;
@@ -29,6 +37,18 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
   const portNumber = Number(port);
   const portValid = /^\d+$/.test(port) && portNumber >= 1 && portNumber <= 65535;
 
+  const chooseMode = async (session_mode: HostDraft["session_mode"]) => {
+    if (session_mode === "managed" && draft.session_mode !== "managed") {
+      const ok = await confirm({
+        title: "Let your server open this session?",
+        description:
+          "SSH ends on your server. It receives the credential of this host when you connect, and whoever controls the server can read and change everything in the terminal. Use it only with a server you trust as much as this computer.",
+        confirm: "Trust my server",
+      });
+      if (!ok) return;
+    }
+    set({ session_mode });
+  };
   const save = () =>
     run(() => ipc.hosts.save({ ...draft, port: portNumber, tags: tags.split(",") })).then((ok) => ok && onClose());
 
@@ -71,12 +91,14 @@ export function HostDialog({ host, groupId = null, onClose }: Props) {
         />
         <SelectField
           label="Session"
-          hint={draft.session_mode === "tmux" ? "Keeps running on the host after you disconnect. tmux must be installed there." : undefined}
+          hint={SESSION_HINTS[draft.session_mode]}
           value={draft.session_mode}
-          onChange={(mode) => set({ session_mode: mode as HostDraft["session_mode"] })}
+          onChange={(mode) => void chooseMode(mode as HostDraft["session_mode"])}
           options={[
             { value: "direct", label: "Direct SSH" },
             { value: "tmux", label: "Direct SSH with tmux" },
+            { value: "relay", label: "SSH through your server (relay)" },
+            { value: "managed", label: "Managed by your server" },
           ]}
         />
         <SelectField

@@ -93,6 +93,26 @@ export const ipc = {
     list: (hostId: string, password: string | null) => call<T.TmuxSession[]>("tmux_list", { hostId, password }),
     end: (hostId: string, name: string) => call<undefined>("tmux_end", { hostId, name }),
   },
+  sync: {
+    overview: () => call<T.SyncOverview>("sync_overview"),
+    setup: (url: string, token: string, deviceName: string) => call<undefined>("sync_setup", { url, token, deviceName }),
+    now: () => call<undefined>("sync_now"),
+    disable: () => call<undefined>("sync_disable"),
+    revoke: (id: string) => call<undefined>("device_revoke", { id }),
+    conflicts: () => call<T.Conflict[]>("conflict_list"),
+    resolve: (id: string, keep: string | null, seen: string[]) => call<undefined>("conflict_resolve", { id, keep, seen }),
+  },
+  pairing: {
+    state: () => call<T.PairingState>("pairing_state"),
+    invite: () => call<undefined>("pairing_invite"),
+    join: (url: string, code: string, deviceName: string) => call<undefined>("pairing_join", { url, code, deviceName }),
+    decide: (accept: boolean) => call<undefined>("pairing_decide", { accept }),
+    cancel: () => call<undefined>("pairing_cancel"),
+  },
+  managed: {
+    list: () => call<T.ManagedSession[]>("managed_list"),
+    end: (id: string) => call<undefined>("managed_end", { id }),
+  },
   sftp: {
     open: (hostId: string, password: string | null) => call<undefined>("sftp_open", { hostId, password }),
     close: (hostId: string) => call<undefined>("sftp_close", { hostId }),
@@ -142,6 +162,7 @@ export const ipc = {
     reconnect: (id: string) => call<undefined>("session_reconnect", { id }),
     authenticate: (id: string, password: string, save: boolean) =>
       call<undefined>("session_authenticate", { id, password, save }),
+    takeControl: (id: string) => call<undefined>("session_take_control", { id }),
     close: (id: string) => call<undefined>("session_close", { id }),
   },
   onClientEvent: (handler: (event: T.ClientEvent) => void) =>

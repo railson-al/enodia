@@ -9,8 +9,11 @@ mod files;
 mod identities;
 mod import;
 mod layout;
+mod managed;
 mod preferences;
+mod server;
 mod sessions;
+mod sync;
 mod tmux;
 mod vault;
 
@@ -23,15 +26,20 @@ use std::{
 
 use enodia_core::{Result, library::Library, ports::RecordRepository};
 use enodia_ssh::{Target, WeakConnection};
-use enodia_storage::{SealedLibrary, Store};
+use enodia_storage::Store;
+use enodia_sync::{SyncEngine, SyncedLibrary};
 use enodia_vault::{KeyStore, Vault, VaultHeader};
 use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
+pub use enodia_protocol::api::{ManagedSession, RelayTarget};
 pub use files::{Direction, TransferInfo, TransferState};
 pub use import::{ImportPreview, ImportReport, ImportSelection, PreviewHost};
 pub use preferences::{Preferences, Theme};
 pub use sessions::{OpenRequest, SessionInfo, SessionSource};
+pub use sync::{
+    ConflictInfo, DeviceInfo, Field, PairingState, ServerStatus, SyncOverview, VersionInfo,
+};
 pub use tmux::TmuxSession;
 pub use vault::{VaultState, VaultStatus};
 
@@ -42,6 +50,11 @@ pub enum ClientEvent {
     VaultChanged,
     LibraryChanged,
     SessionsChanged,
+    /// Sync status, devices or conflicts.
+    SyncChanged,
+    PairingChanged,
+    /// Asks the background task for an exchange now.
+    SyncRequested,
 }
 
 #[derive(Clone)]
@@ -60,6 +73,7 @@ struct Inner {
     /// Live connections by host, so SFTP and monitoring can share them.
     connections: Mutex<HashMap<Uuid, (Target, WeakConnection)>>,
     files: files::Files,
+    sync: sync::SyncState,
     import: Mutex<Option<import::Pending>>,
     preferences: watch::Sender<Preferences>,
     activity: Mutex<Instant>,
@@ -74,9 +88,11 @@ impl Client {
         let header = vault::load_header(&store).await?;
         let preferences = preferences::load(&store).await?;
         let repo: Arc<dyn RecordRepository> =
-            Arc::new(SealedLibrary::new(store.clone(), vault.clone()));
+            Arc::new(SyncedLibrary::new(store.clone(), vault.clone()));
+        let sync = sync::SyncState::new(SyncEngine::new(store.clone(), vault.clone()));
         let client = Self {
             inner: Arc::new(Inner {
+                sync,
                 store,
                 vault,
                 header: tokio::sync::Mutex::new(header),
@@ -93,6 +109,7 @@ impl Client {
             }),
         };
         client.spawn_auto_lock();
+        client.spawn_sync();
         Ok(client)
     }
 

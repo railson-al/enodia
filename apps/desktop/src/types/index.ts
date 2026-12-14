@@ -91,7 +91,7 @@ export interface Preferences {
   keybindings: Record<string, string>;
 }
 
-export type SessionSource = { type: "local" } | { type: "host"; host_id: string; tmux?: string };
+export type SessionSource = { type: "local" } | { type: "host"; host_id: string; tmux?: string; managed?: string };
 
 export type SessionState =
   | { status: "created" | "connecting" | "verifying_host" | "authenticating" | "connected" | "closed" }
@@ -103,6 +103,8 @@ export interface SessionInfo {
   title: string;
   source: SessionSource;
   state: SessionState;
+  /** Another device types in this managed session. */
+  observing: boolean;
 }
 
 export type SplitDirection = "horizontal" | "vertical";
@@ -118,7 +120,67 @@ export interface WorkspaceLayout {
   active_tab: number;
 }
 
-export type ClientEvent = { type: "vault_changed" | "library_changed" | "sessions_changed" };
+export type ClientEvent = {
+  type: "vault_changed" | "library_changed" | "sessions_changed" | "sync_changed" | "pairing_changed" | "sync_requested";
+};
+
+export interface Device {
+  id: string;
+  name: string;
+  is_this: boolean;
+  revoked: boolean;
+}
+
+export interface ServerStatus {
+  url: string;
+  syncing: boolean;
+  error: EnodiaError | null;
+  last_synced_at: number | null;
+  rejected: number;
+  waiting: number;
+  rewound: boolean;
+  relay: boolean;
+  managed_sessions: boolean;
+}
+
+export interface SyncOverview {
+  enabled: boolean;
+  revoked: boolean;
+  devices: Device[];
+  server: ServerStatus | null;
+  conflicts: number;
+}
+
+export type PairingState =
+  | { step: "idle" | "starting" | "finished" }
+  | { step: "waiting"; url: string; code: string }
+  | { step: "compare"; short_code: string; device: string | null }
+  | { step: "failed"; error: EnodiaError };
+
+export interface ConflictVersion {
+  op_id: string | null;
+  device: string | null;
+  deleted: boolean;
+  fields: { label: string; value: string }[];
+}
+
+export interface Conflict {
+  id: string;
+  kind: "host" | "group" | "identity" | "known_host" | "snippet" | "workspace";
+  title: string;
+  sensitive: boolean;
+  current: ConflictVersion;
+  others: ConflictVersion[];
+}
+
+export interface ManagedSession {
+  id: string;
+  title: string;
+  target: { host: string; port: number };
+  username: string;
+  attached: number;
+  expires_in_seconds: number | null;
+}
 
 export interface Snippet {
   id: string;

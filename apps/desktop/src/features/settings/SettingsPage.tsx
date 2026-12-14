@@ -1,5 +1,6 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { BINDINGS, bindingFor, describe, prettyKeys, type Action } from "@/app/keybindings";
+import { Section } from "@/components/shared/Section";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { Checkbox, SecretField, SelectField, TextField } from "@/components/ui/Field";
@@ -81,22 +82,6 @@ export function SettingsPage() {
         </Section>
       </div>
     </div>
-  );
-}
-
-function Section({ title, onReset, children }: { title: string; onReset?: () => void; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-3">
-      <header className="flex items-center justify-between border-b border-line pb-1">
-        <h2 className="text-panel font-medium">{title}</h2>
-        {onReset && (
-          <Button variant="ghost" onClick={onReset} aria-label={`Reset ${title}`}>
-            Reset
-          </Button>
-        )}
-      </header>
-      {children}
-    </section>
   );
 }
 

@@ -1,7 +1,6 @@
-import { LoaderCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
+import { CircleAlert, CloudOff, LoaderCircle, Lock, LockOpen, RefreshCw } from "lucide-react";
 import { Tooltip } from "radix-ui";
 import { useEffect } from "react";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { ConfirmDialog, Toasts } from "@/components/shared/Overlays";
 import { SidebarHeader } from "@/components/shared/SidebarHeader";
 import { HostsSidebar } from "@/features/hosts/HostsSidebar";
@@ -12,11 +11,13 @@ import { Workspace } from "@/features/terminal/Workspace";
 import { CommandPalette } from "@/features/palette/CommandPalette";
 import { SftpPage } from "@/features/sftp/SftpPage";
 import { SnippetsSidebar } from "@/features/snippets/SnippetsSidebar";
+import { SyncPage } from "@/features/sync/SyncPage";
 import { Onboarding, UnlockForm, UnlockScreen } from "@/features/vault/VaultForms";
 import { AppShell } from "@/layouts/AppShell";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
 import { usePreferences } from "@/stores/preferences";
+import { syncLabel, useSync } from "@/stores/sync";
 import { useTransfers } from "@/stores/transfers";
 import { useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
@@ -34,15 +35,24 @@ export function App() {
   );
 }
 
+async function refreshObserving() {
+  const sessions = await ipc.sessions.list().catch(() => []);
+  useWorkspace.setState({ observing: sessions.filter((s) => s.observing).map((s) => s.id) });
+}
+
 function useBackend() {
   useEffect(() => {
     const { refreshVault, refresh } = useLibrary.getState();
     void usePreferences.getState().load().catch(() => {});
-    void refreshVault();
+    void refreshVault().then(useSync.getState().refresh);
     const stops = [
       ipc.onClientEvent((event) => {
-        if (event.type === "vault_changed") void refreshVault();
+        const sync = useSync.getState();
+        if (event.type === "vault_changed") void refreshVault().then(sync.refresh);
         if (event.type === "library_changed") void refresh();
+        if (event.type === "sync_changed") void sync.refresh();
+        if (event.type === "pairing_changed") void sync.refreshPairing();
+        if (event.type === "sessions_changed") void refreshObserving();
       }),
       ipc.onTransfer((transfer) => useTransfers.getState().put(transfer)),
       ipc.onTransfersLagged(() => void useTransfers.getState().refresh()),
@@ -105,7 +115,7 @@ function Shell({ locked }: { locked: boolean }) {
     >
       {page === "settings" && <SettingsPage />}
       {page === "sftp" && (locked ? <UnlockScreen /> : <SftpPage />)}
-      {page === "sync" && <EmptyState icon={RefreshCw} title="Local mode" description="Sync is not set up on this device." />}
+      {page === "sync" && (locked ? <UnlockScreen /> : <SyncPage />)}
       <div hidden={page !== null} className="h-full">
         <Workspace />
       </div>
@@ -119,7 +129,7 @@ function Status({ locked }: { locked: boolean }) {
     <>
       <span>{active === 1 ? "1 active session" : `${active} active sessions`}</span>
       <span className="flex-1" />
-      <span>Local mode</span>
+      {!locked && <SyncStatus />}
       <button
         type="button"
         className="flex items-center gap-1 hover:text-text"
@@ -131,5 +141,22 @@ function Status({ locked }: { locked: boolean }) {
         {locked ? "Vault locked" : "Vault unlocked"}
       </button>
     </>
+  );
+}
+
+function SyncStatus() {
+  const overview = useSync((s) => s.overview);
+  const server = overview?.server;
+  const problem = overview?.revoked || (overview?.conflicts ?? 0) > 0;
+  const Icon = problem ? CircleAlert : server?.error ? CloudOff : RefreshCw;
+  return (
+    <button
+      type="button"
+      className="flex items-center gap-1 hover:text-text"
+      onClick={() => useUi.setState({ view: "sync" })}
+    >
+      {server && <Icon size={12} className={problem ? "text-warning" : undefined} aria-hidden />}
+      {syncLabel(overview)}
+    </button>
   );
 }

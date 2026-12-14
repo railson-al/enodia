@@ -122,6 +122,15 @@ impl Store {
         Ok(())
     }
 
+    pub async fn delete_setting(&self, name: &str) -> Result<()> {
+        sqlx::query("DELETE FROM settings WHERE name = ?")
+            .bind(name)
+            .execute(&self.pool)
+            .await
+            .map_err(db)?;
+        Ok(())
+    }
+
     pub async fn records(&self, kind: RecordKind) -> Result<Vec<(Uuid, Vec<u8>)>> {
         let rows = sqlx::query("SELECT id, payload FROM records WHERE kind = ? AND deleted = 0")
             .bind(kind.as_str())

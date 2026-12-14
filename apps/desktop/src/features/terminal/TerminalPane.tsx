@@ -9,7 +9,7 @@ import { useAction } from "@/components/ui/useAction";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
 import { useWorkspace, type Leaf } from "@/stores/workspace";
-import type { SessionState } from "@/types";
+import type { Host, SessionSource, SessionState } from "@/types";
 import { closePane } from "./actions";
 import { controllerFor } from "./controller";
 import { HostKeyReview } from "./HostKeyReview";
@@ -25,6 +25,7 @@ export function TerminalPane({ pane, active, visible }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const sessionId = useWorkspace((s) => s.sessions[pane.id]);
   const state = useWorkspace((s) => (sessionId ? s.states[sessionId] : undefined));
+  const observing = useWorkspace((s) => sessionId !== undefined && s.observing.includes(sessionId));
   const focusPane = useWorkspace((s) => s.focusPane);
   const splitPane = useWorkspace((s) => s.splitPane);
   const hostId = pane.source.type === "host" ? pane.source.host_id : null;
@@ -71,7 +72,7 @@ export function TerminalPane({ pane, active, visible }: Props) {
       <header className={cn("flex h-7 shrink-0 items-center gap-2 border-b border-line pr-1 pl-2 text-label", active ? "bg-raised" : "bg-surface")}>
         <StatusDot state={state} />
         <span className={cn("truncate", active ? "text-text" : "text-muted")}>{name}</span>
-        <span className="text-meta text-subtle">{pane.source.type === "local" ? "Local" : pane.source.tmux ? "tmux" : "SSH"}</span>
+        <span className="text-meta text-subtle">{transportLabel(pane.source, host)}</span>
         <span className="flex-1" />
         <IconButton label="Split right" className="size-6" onClick={() => (focusPane(pane.id), splitPane("vertical"))}>
           <Columns2 size={14} aria-hidden />
@@ -83,6 +84,12 @@ export function TerminalPane({ pane, active, visible }: Props) {
           <X size={14} aria-hidden />
         </IconButton>
       </header>
+      {sessionId && observing && connected && (
+        <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-raised px-3 py-1">
+          <p className="min-w-0 flex-1 text-body text-muted">Another device is typing. You are watching.</p>
+          <Button onClick={() => void run(() => ipc.sessions.takeControl(sessionId))}>Take control</Button>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1 overflow-hidden bg-bg">
         <div ref={container} className="absolute inset-0 pt-1 pl-2" />
         {overlay && (
@@ -98,6 +105,14 @@ export function TerminalPane({ pane, active, visible }: Props) {
       </div>
     </section>
   );
+}
+
+/** Says who can see the session, so a managed one is never mistaken. */
+function transportLabel(source: SessionSource, host: Host | undefined): string {
+  if (source.type === "local") return "Local";
+  if (source.managed || host?.session_mode === "managed") return "Managed by your server";
+  if (source.tmux) return "tmux";
+  return host?.session_mode === "relay" ? "SSH through your server" : "SSH";
 }
 
 interface Overlay {

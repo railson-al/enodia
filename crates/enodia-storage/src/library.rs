@@ -15,7 +15,8 @@ pub struct SealedLibrary {
     vault: Vault,
 }
 
-fn context(kind: RecordKind, id: Uuid) -> String {
+/// Vault context of a stored record.
+pub fn record_context(kind: RecordKind, id: Uuid) -> String {
     format!("enodia/record/v1/{}/{id}", kind.as_str())
 }
 
@@ -33,7 +34,7 @@ impl RecordRepository for SealedLibrary {
             .await?
             .into_iter()
             .map(|(id, sealed)| {
-                let payload = self.vault.open(&context(kind, id), &sealed)?;
+                let payload = self.vault.open(&record_context(kind, id), &sealed)?;
                 Ok(Record { kind, id, payload })
             })
             .collect()
@@ -43,7 +44,7 @@ impl RecordRepository for SealedLibrary {
         let Some(sealed) = self.store.record(kind, id).await? else {
             return Ok(None);
         };
-        let payload = self.vault.open(&context(kind, id), &sealed)?;
+        let payload = self.vault.open(&record_context(kind, id), &sealed)?;
         Ok(Some(Record { kind, id, payload }))
     }
 
@@ -54,7 +55,7 @@ impl RecordRepository for SealedLibrary {
                 Change::Put(record) => Ok(RecordRow {
                     payload: Some(
                         self.vault
-                            .seal(&context(record.kind, record.id), &record.payload)?,
+                            .seal(&record_context(record.kind, record.id), &record.payload)?,
                     ),
                     kind: record.kind,
                     id: record.id,

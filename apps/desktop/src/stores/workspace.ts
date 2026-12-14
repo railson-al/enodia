@@ -34,6 +34,8 @@ interface WorkspaceState {
   sessions: Record<string, string>;
   /** Last known state by session id. */
   states: Record<string, SessionState>;
+  /** Managed sessions where another device types. */
+  observing: string[];
   openTab: (title: string, source: SessionSource) => void;
   closeTab: (id: string) => void;
   activateTab: (id: string) => void;
@@ -114,6 +116,7 @@ export const useWorkspace = create<WorkspaceState>((set) => {
     activeTab: null,
     sessions: {},
     states: {},
+    observing: [],
     openTab: (title, source) =>
       set((s) => {
         const root = leaf(source);
@@ -147,7 +150,7 @@ export const useWorkspace = create<WorkspaceState>((set) => {
       editActive((tab) => {
         const source = leaves(tab.root).find((l) => l.id === tab.activePane)?.source;
         if (!source) return tab;
-        // A split is a new session, not a second view of the same tmux one.
+        // A split is a new session, not a second view of a tmux or managed one.
         const added = leaf(source.type === "host" ? { type: "host", host_id: source.host_id } : source);
         const root = update(tab.root, tab.activePane, (pane) => ({
           type: "split", id: newId(), direction, ratio: 0.5, first: pane, second: added,
@@ -183,7 +186,7 @@ export const useWorkspace = create<WorkspaceState>((set) => {
     bindSession: (paneId, sessionId, source) =>
       set((s) => ({
         sessions: { ...s.sessions, [paneId]: sessionId },
-        // Keeps the tmux name Rust chose, so a restored pane can attach again.
+        // Keeps the tmux name or server session Rust chose, so a restored pane can attach again.
         tabs: source
           ? s.tabs.map((tab) => {
               const root = update(tab.root, paneId, (pane) => (pane.type === "leaf" ? { ...pane, source } : pane));

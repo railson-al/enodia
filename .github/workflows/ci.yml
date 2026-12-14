@@ -42,6 +42,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: scripts/with-openssh.sh cargo test --workspace --exclude enodia-desktop -- --include-ignored
 
+  server-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/server/Dockerfile -t enodia-server .
+      - run: docker run --rm --read-only --cap-drop ALL enodia-server --help
+
   supply-chain:
     runs-on: ubuntu-24.04
     steps:

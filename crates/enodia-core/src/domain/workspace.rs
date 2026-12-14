@@ -47,5 +47,8 @@ pub enum PaneSource {
         host_id: Uuid,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tmux: Option<String>,
+        /// Session on the user's server.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        managed: Option<Uuid>,
     },
 }

@@ -109,6 +109,8 @@ impl Client {
 
     pub fn lock_vault(&self) {
         self.inner.vault.lock();
+        self.inner.sync.forget_server();
+        self.pairing_cancel();
         if self.preferences().close_sessions_on_lock {
             self.close_all_sessions();
             self.close_all_files();

@@ -144,3 +144,9 @@ pub fn session_close(app: State<'_, Client>, id: Uuid) {
     app.touch();
     app.close_session(id);
 }
+
+#[tauri::command]
+pub fn session_take_control(app: State<'_, Client>, id: Uuid) -> Result<()> {
+    app.touch();
+    app.take_control(id)
+}

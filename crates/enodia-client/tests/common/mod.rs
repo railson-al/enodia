@@ -72,6 +72,7 @@ pub async fn open(client: &Client, host: &Host) -> Uuid {
     let source = SessionSource::Host {
         host_id: host.id,
         tmux: None,
+        managed: None,
     };
     client
         .open_session(OpenRequest {

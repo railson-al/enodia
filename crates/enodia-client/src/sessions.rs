@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 use crate::{
     Client, ClientEvent,
     connector::{HostConnector, LocalConnector},
+    managed::ManagedConnector,
     tmux::{self, TmuxTarget},
 };
 
@@ -26,6 +27,9 @@ pub enum SessionSource {
         /// tmux session to attach to. Chosen by Enodia, never by the user.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tmux: Option<String>,
+        /// Session on the user's server to attach to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        managed: Option<Uuid>,
     },
 }
 
@@ -42,13 +46,22 @@ pub struct SessionInfo {
     pub title: String,
     pub source: SessionSource,
     pub state: SessionState,
+    /// Another device is typing in this managed session.
+    pub observing: bool,
 }
 
 pub(crate) struct Entry {
     session: Session,
     title: String,
     source: SessionSource,
-    host: Option<Arc<HostConnector>>,
+    remote: Remote,
+}
+
+/// What the session needs to accept a typed password.
+enum Remote {
+    Local,
+    Host(Arc<HostConnector>),
+    Managed(Arc<ManagedConnector>),
 }
 
 impl Entry {
@@ -58,6 +71,7 @@ impl Entry {
             title: self.title.clone(),
             source: self.source.clone(),
             state: self.session.state(),
+            observing: matches!(&self.remote, Remote::Managed(m) if !m.controls()),
         }
     }
 }
@@ -80,26 +94,42 @@ impl Client {
             rows: request.rows.max(1),
         };
         let mut source = request.source;
-        let (title, connector, host): (_, Arc<dyn Connector>, _) = match &mut source {
+        let (title, connector, remote): (_, Arc<dyn Connector>, _) = match &mut source {
             SessionSource::Local => {
                 let shell = self.preferences().shell;
-                ("Local".to_owned(), Arc::new(LocalConnector { shell }), None)
+                let connector = Arc::new(LocalConnector { shell });
+                ("Local".to_owned(), connector, Remote::Local)
             }
-            SessionSource::Host { host_id, tmux } => {
+            SessionSource::Host {
+                host_id,
+                tmux,
+                managed,
+            } => {
                 let host = self.library().host(*host_id).await?;
-                let existing = tmux.is_some();
-                if let Some(name) = tmux {
-                    tmux::validate(name)?;
-                } else if host.session_mode == SessionMode::Tmux {
-                    *tmux = Some(tmux::new_name());
+                if managed.is_some() || host.session_mode == SessionMode::Managed {
+                    let connector = Arc::new(ManagedConnector::new(
+                        Arc::downgrade(&self.inner),
+                        *host_id,
+                        managed.unwrap_or_else(Uuid::new_v4),
+                        managed.is_some(),
+                    ));
+                    *managed = Some(connector.id);
+                    (host.name, connector.clone(), Remote::Managed(connector))
+                } else {
+                    let existing = tmux.is_some();
+                    if let Some(name) = tmux {
+                        tmux::validate(name)?;
+                    } else if host.session_mode == SessionMode::Tmux {
+                        *tmux = Some(tmux::new_name());
+                    }
+                    let connector = Arc::new(HostConnector {
+                        client: Arc::downgrade(&self.inner),
+                        host_id: *host_id,
+                        tmux: tmux.clone().map(|name| TmuxTarget::new(name, existing)),
+                        password: Mutex::default(),
+                    });
+                    (host.name, connector.clone(), Remote::Host(connector))
                 }
-                let connector = Arc::new(HostConnector {
-                    client: Arc::downgrade(&self.inner),
-                    host_id: *host_id,
-                    tmux: tmux.clone().map(|name| TmuxTarget::new(name, existing)),
-                    password: Mutex::default(),
-                });
-                (host.name, connector.clone(), Some(connector))
             }
         };
         let config = SessionConfig {
@@ -122,7 +152,7 @@ impl Client {
             session,
             title,
             source,
-            host,
+            remote,
         });
         let info = entry.info();
         sessions.insert(info.id, entry);
@@ -162,13 +192,15 @@ impl Client {
         save: bool,
     ) -> Result<()> {
         let session = self.session(id)?;
-        let connector = session
-            .0
-            .host
-            .as_ref()
-            .ok_or_else(|| Error::invalid("This session does not use a password."))?;
+        let (host_id, typed) = match &session.0.remote {
+            Remote::Host(connector) => (connector.host_id, &connector.password),
+            Remote::Managed(connector) => (connector.host_id, &connector.password),
+            Remote::Local => {
+                return Err(Error::invalid("This session does not use a password."));
+            }
+        };
         if save {
-            let host = self.library().host(connector.host_id).await?;
+            let host = self.library().host(host_id).await?;
             let identity = Identity {
                 id: Uuid::new_v4(),
                 name: format!("{}@{}", host.username, host.name),
@@ -194,13 +226,20 @@ impl Client {
                 .await?;
             self.emit(ClientEvent::LibraryChanged);
         }
-        *connector
-            .password
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(password);
+        *typed.lock().unwrap_or_else(PoisonError::into_inner) = Some(password);
         session.reconnect().await
     }
 
+    /// Types in a managed session that another device controls.
+    pub fn take_control(&self, id: Uuid) -> Result<()> {
+        match &self.session(id)?.0.remote {
+            Remote::Managed(connector) => connector.take_control(),
+            _ => return Err(Error::invalid("This session is not shared.")),
+        }
+        Ok(())
+    }
+
+    /// Closes the view. tmux and managed sessions keep running.
     pub fn close_session(&self, id: Uuid) {
         let mut sessions = self
             .inner

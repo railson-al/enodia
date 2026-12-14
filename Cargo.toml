@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/desktop/src-tauri"]
+members = ["crates/*", "apps/desktop/src-tauri", "apps/server"]
 
 [workspace.package]
 version = "0.1.0"
@@ -23,33 +23,44 @@ await_holding_lock = "deny"
 [workspace.dependencies]
 enodia-client = { path = "crates/enodia-client" }
 enodia-core = { path = "crates/enodia-core" }
+enodia-protocol = { path = "crates/enodia-protocol" }
+enodia-server = { path = "apps/server" }
 enodia-session = { path = "crates/enodia-session" }
 enodia-sftp = { path = "crates/enodia-sftp" }
 enodia-ssh = { path = "crates/enodia-ssh" }
 enodia-storage = { path = "crates/enodia-storage" }
+enodia-sync = { path = "crates/enodia-sync" }
 enodia-terminal = { path = "crates/enodia-terminal" }
 enodia-vault = { path = "crates/enodia-vault" }
 
 argon2 = { version = "0.6", features = ["zeroize"] }
 async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 base64 = "0.22"
 bytes = "1"
 chacha20poly1305 = "0.11"
+crypto_box = { version = "0.9", features = ["seal"] }
+ed25519-dalek = "3"
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 getrandom = "0.4"
 glob = "0.3"
 hkdf = "0.13"
 keyring = "4.2"
 portable-pty = "0.9"
+postcard = { version = "1", features = ["use-std"] }
 rand = "0.10"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
 russh = "0.66"
 russh-sftp = "4.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
+snow = "0.10"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 tokio-util = "0.7"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "v5", "serde"] }

@@ -6,6 +6,7 @@
 mod commands;
 mod files;
 mod sftp;
+mod sync;
 mod terminal;
 
 use std::sync::Arc;
@@ -116,6 +117,20 @@ fn main() {
             sftp::openssh_preview,
             sftp::openssh_includes,
             sftp::openssh_import,
+            sync::sync_overview,
+            sync::sync_setup,
+            sync::sync_now,
+            sync::sync_disable,
+            sync::device_revoke,
+            sync::conflict_list,
+            sync::conflict_resolve,
+            sync::pairing_state,
+            sync::pairing_invite,
+            sync::pairing_join,
+            sync::pairing_decide,
+            sync::pairing_cancel,
+            sync::managed_list,
+            sync::managed_end,
             files::identity_pick_key,
             files::identity_export,
             files::backup_export,
@@ -129,6 +144,7 @@ fn main() {
             terminal::session_resize,
             terminal::session_reconnect,
             terminal::session_authenticate,
+            terminal::session_take_control,
             terminal::session_close,
         ])
         .build(tauri::generate_context!());

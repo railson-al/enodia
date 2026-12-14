@@ -1,0 +1,3 @@
+{$ENODIA_HOST} {
+	reverse_proxy enodia:8470
+}

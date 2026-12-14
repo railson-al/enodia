@@ -6,7 +6,7 @@ use std::{
 use async_trait::async_trait;
 use enodia_core::{
     Error, ErrorCode, Result,
-    domain::{Credential, Host},
+    domain::{Credential, Host, SessionMode},
     error::HostKeyDetails,
     ports::TerminalTransport,
 };
@@ -110,7 +110,17 @@ impl Client {
             cancel,
             on_stage,
         };
-        let connection = SshConnection::connect(options).await?;
+        let connection = if host.session_mode == SessionMode::Relay {
+            let cancel = options.cancel.clone();
+            let tunnel = async { self.server().await?.relay(&host.address, host.port).await };
+            let stream = tokio::select! {
+                () = cancel.cancelled() => return Err(Error::cancelled()),
+                stream = tunnel => stream?,
+            };
+            SshConnection::connect_over(stream, options).await?
+        } else {
+            SshConnection::connect(options).await?
+        };
         self.inner
             .connections
             .lock()
