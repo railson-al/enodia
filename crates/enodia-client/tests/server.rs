@@ -394,9 +394,9 @@ async fn managed_sessions_move_between_devices() {
 
     // A leaves and the shell goes on, with its history.
     a.close_session(on_a);
-    let output = run(&b, on_b, "echo $WHERE $PWD en''d", "end").await;
+    // The whole line, because shells may also put "end" in escape sequences.
+    let output = run(&b, on_b, "echo $WHERE $PWD en''d", "managed /tmp end").await;
     assert!(output.contains("ready"), "no history in {output:?}");
-    assert!(output.contains("managed /tmp end"), "{output:?}");
     assert!(!output.contains("from-observer"), "{output:?}");
 
     b.close_session(on_b);
