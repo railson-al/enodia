@@ -5,7 +5,8 @@ in an encrypted vault. It needs no account and no server, and it has no telemetr
 
 ![Two SSH sessions side by side](docs/images/terminals.png)
 
-> **Preview.** No release has been published. See [known limits](#known-limits).
+> **Preview.** An early version for Linux and Windows. Published installers are in
+> [Releases](https://github.com/railson-al/enodia/releases). See [known limits](#known-limits).
 
 ## What it does
 
@@ -32,8 +33,9 @@ The installers are in `target/release/bundle`. Then read the [user guide](docs/u
 
 ## Known limits
 
-- Tested on Linux only. macOS and Windows have builds in CI that have not run yet, and
-  nothing is signed.
+- Tested mostly on Linux. The Windows installer has been tried by hand, without automated tests
+  of the window or the local terminal. The macOS build has not been tried.
+- Nothing is signed, so Windows SmartScreen may warn about an unknown publisher.
 - It uses about 225 MB of memory when idle on Linux: see the [benchmarks](docs/benchmarks/README.md).
 - No port forwarding, jump hosts, SSH agent or transfer of whole folders.
 - Monitoring works with Linux hosts only.

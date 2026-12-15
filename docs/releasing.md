@@ -11,7 +11,7 @@ Linux comes first. These need a person and are all open:
 - [ ] Packages installed and used on a real Linux desktop.
 - [ ] Docker installation on a clean VPS, with TLS, backup and restore.
 - [ ] Direct sync between two real machines, on a LAN and across the internet.
-- [ ] Private vulnerability reports turned on in the GitHub repository.
+- [x] Private vulnerability reports turned on in the GitHub repository.
 
 Before macOS and Windows:
 

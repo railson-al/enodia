@@ -3,9 +3,9 @@
 Versions follow [SemVer](https://semver.org). Before 1.0 a minor version may change the sync
 protocol; the notes say so.
 
-## 0.1.0, not released
+## 0.1.0
 
-First version.
+First version, a preview for Linux and Windows.
 
 - SSH and local terminals with tabs, split panes and layouts that survive a restart.
 - Encrypted vault, Ed25519 key generation, key import, encrypted backup.

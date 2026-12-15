@@ -27,7 +27,7 @@ through WebDriver (`tests/native`). "OpenSSH" means tests against a disposable O
 | NFR-02 Independence | No default server, relay, DNS fallback or telemetry | |
 | NFR-03 Startup and memory | [Benchmarks](benchmarks/README.md): met on Linux, with the memory goal changed from 150 to 250 MB | macOS, Windows |
 | NFR-04 Latency, 20 sessions | [Benchmarks](benchmarks/README.md) | Real display, macOS, Windows |
-| NFR-05 Distribution | Linux deb, rpm and AppImage built; native 02 with the unpacked AppImage; checksums and SBOM scripted | macOS, Windows, signatures, clean machines |
+| NFR-05 Distribution | Linux deb, rpm and AppImage built; native 02 with the unpacked AppImage; Windows msi and setup.exe built in CI and tried by hand; macOS dmg built in CI; checksums and SBOM scripted | macOS in use, signatures, clean machines |
 | NFR-06 Accessibility | Keyboard tests, `eslint-plugin-jsx-a11y` | Test with a screen reader |
 | NFR-07 Migrations | Upgrade from every older schema, copy before upgrade | An upgrade between released versions |
 | NFR-08 Limits | Bounded queues, sizes and times, with tests for oversized input and cancelled work | Long soak test |

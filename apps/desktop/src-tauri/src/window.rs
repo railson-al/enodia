@@ -7,6 +7,8 @@ use tauri::{App, Manager, WebviewWindowBuilder};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+// macOS draws its own buttons, so only the tests build these there.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub enum Control {
     Minimize,
     Maximize,
