@@ -12,10 +12,13 @@ the data is gone.** Make a backup in **Settings → Backup**. It has its own pas
 
 - Add a host with name, address, port, user and login method. Passwords are optional:
   Enodia asks when it needs one.
+- Under *Sign-in*, choose a password or an SSH key. *New key* creates or imports one without
+  leaving the form; copy its public key there and add it to the host.
 - Groups can contain groups. Deleting a group keeps its hosts.
 - Drag a host to reorder it or to put it in a group. Drop it below the list to take it out of its
   group. Without a mouse, use *Move up*, *Move down* and the group field in *Edit*.
-- Right-click a host or group for its actions.
+- Right-click a host or group for its actions. *Change icon…* gives a host its own icon
+  or logo, such as Ubuntu or Docker, and color.
 - Search looks at names, addresses and tags.
 - **Import** reads an OpenSSH configuration. You see the hosts first and choose. Nothing in
   the file is run, and options that Enodia does not support are listed.

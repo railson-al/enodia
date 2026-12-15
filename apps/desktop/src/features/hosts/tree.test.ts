@@ -5,7 +5,7 @@ import { arrangement, buildRows, matches, validParents } from "./tree";
 const group = (id: string, parent_id: string | null = null): Group => ({ id, name: id, parent_id, sort_order: 0 });
 const host = (id: string, group_id: string | null, tags: string[] = []): Host => ({
   id, name: id, address: `${id}.example`, port: 22, username: "root", identity_id: null,
-  group_id, tags, notes: "", session_mode: "direct", sort_order: 0,
+  group_id, tags, notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0,
 });
 const groups = [group("prod"), group("eu", "prod"), group("empty")];
 const hosts = [host("web", "eu", ["nginx"]), host("solo", null), host("orphan", "deleted")];

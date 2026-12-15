@@ -1,14 +1,16 @@
-import { Code, FolderTree, KeyRound, RefreshCw, Server, Settings, type LucideIcon } from "lucide-react";
+import {
+  IconCode, IconSitemap, IconKey, IconRefresh, IconServer2, IconSettings, type TablerIcon,
+} from "@tabler/icons-react";
 import { IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { useUi, type View } from "@/stores/ui";
 
-const ITEMS: { view: View; label: string; icon: LucideIcon }[] = [
-  { view: "hosts", label: "Hosts", icon: Server },
-  { view: "sftp", label: "SFTP", icon: FolderTree },
-  { view: "identities", label: "Identities", icon: KeyRound },
-  { view: "snippets", label: "Snippets", icon: Code },
-  { view: "sync", label: "Sync & devices", icon: RefreshCw },
+const ITEMS: { view: View; label: string; icon: TablerIcon }[] = [
+  { view: "hosts", label: "Hosts", icon: IconServer2 },
+  { view: "sftp", label: "SFTP", icon: IconSitemap },
+  { view: "identities", label: "Identities", icon: IconKey },
+  { view: "snippets", label: "Snippets", icon: IconCode },
+  { view: "sync", label: "Sync & devices", icon: IconRefresh },
 ];
 
 export function ActivityBar() {
@@ -18,7 +20,7 @@ export function ActivityBar() {
         <Item key={item.view} {...item} />
       ))}
       <div className="flex-1" />
-      <Item view="settings" label="Settings" icon={Settings} />
+      <Item view="settings" label="Settings" icon={IconSettings} />
     </nav>
   );
 }

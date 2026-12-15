@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react";
+import { IconLoader2 } from "@tabler/icons-react";
 import { Tooltip } from "radix-ui";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "./cn";
@@ -28,7 +28,7 @@ export function Button({ variant = "secondary", pending, disabled, className, ch
         className,
       )}
     >
-      {pending && <LoaderCircle size={14} className="animate-spin" aria-hidden />}
+      {pending && <IconLoader2 size={14} className="animate-spin" aria-hidden />}
       {children}
     </button>
   );

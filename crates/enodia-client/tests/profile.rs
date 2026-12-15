@@ -27,6 +27,8 @@ fn local_draft() -> HostDraft {
         tags: vec!["prod".into()],
         notes: String::new(),
         session_mode: Default::default(),
+        icon: None,
+        color: None,
     }
 }
 

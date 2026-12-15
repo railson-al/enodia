@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { IconArrowDown, IconArrowUp, IconX } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { ipc, toError } from "@/services/ipc";
@@ -38,7 +38,7 @@ export function TransferQueue({ embedded = false }: { embedded?: boolean }) {
 function Row({ transfer }: { transfer: Transfer }) {
   const { state, done, total, name, direction, id } = transfer;
   const percent = total ? Math.min(100, Math.round((done / total) * 100)) : null;
-  const Icon = direction === "download" ? ArrowDown : ArrowUp;
+  const Icon = direction === "download" ? IconArrowDown : IconArrowUp;
   const retry = (overwrite: boolean) => void report(ipc.transfers.retry(id, overwrite));
   return (
     <li className="flex items-center gap-2 border-t border-line px-3 py-1 text-body">
@@ -64,7 +64,7 @@ function Row({ transfer }: { transfer: Transfer }) {
       )}
       {isActive(transfer) ? (
         <IconButton label={`Cancel ${name}`} onClick={() => void report(ipc.transfers.cancel(id))}>
-          <X size={14} aria-hidden />
+          <IconX size={14} aria-hidden />
         </IconButton>
       ) : state.status === "failed" && state.error.code === "already_exists" ? (
         <Button onClick={() => retry(true)}>Replace</Button>

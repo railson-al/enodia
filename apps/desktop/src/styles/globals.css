@@ -44,8 +44,12 @@
     height: 100%;
     overflow: hidden;
   }
-  body {
+  /* The window itself is transparent where the page rounds its corners. */
+  #root {
     background: var(--bg);
+    border-radius: var(--window-radius);
+  }
+  body {
     color: var(--text);
     font-family: var(--font-sans);
     font-size: 13px;

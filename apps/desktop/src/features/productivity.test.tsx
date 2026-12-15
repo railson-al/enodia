@@ -23,7 +23,7 @@ afterEach(cleanup);
 
 const HOST: Host = {
   id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
-  group_id: null, tags: ["nginx"], notes: "", session_mode: "direct", sort_order: 0,
+  group_id: null, tags: ["nginx"], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0,
 };
 
 test("formats remote metadata", () => {

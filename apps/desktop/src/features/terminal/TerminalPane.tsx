@@ -1,4 +1,4 @@
-import { Columns2, Rows2, X } from "lucide-react";
+import { IconColumns2, IconLayoutRows, IconX } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { statusLabel, StatusDot } from "@/components/shared/StatusDot";
 import { Button, IconButton } from "@/components/ui/Button";
@@ -97,13 +97,13 @@ export function TerminalPane({ pane, active, visible }: Props) {
           <span className="text-meta text-subtle">{transportLabel(pane.source, host)}</span>
           <span className="flex-1" />
           <IconButton label="Split right" className="size-6" onClick={() => split("vertical")}>
-            <Columns2 size={14} aria-hidden />
+            <IconColumns2 size={14} aria-hidden />
           </IconButton>
           <IconButton label="Split down" className="size-6" onClick={() => split("horizontal")}>
-            <Rows2 size={14} aria-hidden />
+            <IconLayoutRows size={14} aria-hidden />
           </IconButton>
           <IconButton label="Close pane" className="size-6" onClick={() => void closePane(pane.id)}>
-            <X size={14} aria-hidden />
+            <IconX size={14} aria-hidden />
           </IconButton>
         </header>
         {sessionId && observing && connected && (

@@ -9,6 +9,7 @@ mod files;
 mod sftp;
 mod sync;
 mod terminal;
+mod window;
 
 use std::sync::Arc;
 
@@ -64,6 +65,8 @@ fn main() {
             });
             app.manage(client);
             app.manage(terminal::Views::default());
+            // Last: the page may call any command as soon as it loads.
+            window::open(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -153,6 +156,7 @@ fn main() {
             terminal::session_authenticate,
             terminal::session_take_control,
             terminal::session_close,
+            window::window_chrome,
         ])
         .build(tauri::generate_context!());
     match app {

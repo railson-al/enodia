@@ -81,6 +81,8 @@ fn draft(host: &ImportedHost, username: &str) -> HostDraft {
         tags: Vec::new(),
         notes: String::new(),
         session_mode: Default::default(),
+        icon: None,
+        color: None,
     }
 }
 

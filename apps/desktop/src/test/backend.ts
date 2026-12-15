@@ -1,4 +1,4 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { vi } from "vitest";
 import { DEFAULTS } from "@/stores/preferences";
 import type { EnodiaError, VaultStatus } from "@/types";
@@ -14,8 +14,10 @@ export function mockBackend(replies: Record<string, unknown> = {}) {
     vault_status: UNLOCKED, preferences_get: DEFAULTS, layout_load: null,
     host_list: [], group_list: [], identity_list: [], known_host_list: [], snippet_list: [], workspace_list: [], transfer_list: [], session_list: [],
     sync_overview: { enabled: false, revoked: false, devices: [], server: null, peers: null, conflicts: 0 },
+    window_chrome: { platform: "linux", left: [], right: ["minimize", "maximize", "close"], rounded: false },
     pairing_state: { step: "idle" }, conflict_list: [], managed_list: [],
   };
+  mockWindows("main");
   mockIPC(
     (command, args) => {
       calls(command, args);

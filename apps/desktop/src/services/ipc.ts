@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type * as T from "@/types";
 
 export function toError(value: unknown): T.EnodiaError {
@@ -34,6 +35,17 @@ export function decodeFrame(buffer: ArrayBuffer): OutputFrame {
 }
 
 export const ipc = {
+  window: {
+    chrome: () => call<T.WindowChrome>("window_chrome"),
+    control: (control: T.WindowControl) => {
+      const window = getCurrentWindow();
+      if (control === "minimize") return window.minimize();
+      return control === "maximize" ? window.toggleMaximize() : window.close();
+    },
+    isMaximized: () => getCurrentWindow().isMaximized(),
+    isFullscreen: () => getCurrentWindow().isFullscreen(),
+    onResized: (handler: () => void) => getCurrentWindow().onResized(handler),
+  },
   clipboard: {
     /** Only for an explicit paste action. */
     read: () => call<string>("clipboard_read"),
@@ -70,7 +82,7 @@ export const ipc = {
     import: (name: string, privateKey: string, passphrase: string | null) =>
       call<T.Identity>("identity_import", { name, privateKey, passphrase }),
     importFile: (name: string, passphrase: string | null) =>
-      call<boolean>("identity_pick_key", { name, passphrase }),
+      call<T.Identity | null>("identity_pick_key", { name, passphrase }),
     addPassword: (name: string, password: string) =>
       call<T.Identity>("identity_add_password", { name, password }),
     rename: (id: string, name: string) => call<undefined>("identity_rename", { id, name }),

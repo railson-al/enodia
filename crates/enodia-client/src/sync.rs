@@ -871,6 +871,8 @@ fn fields(kind: RecordKind, payload: Option<&Vec<u8>>) -> Vec<Field> {
                 ("User", h.username),
                 ("Tags", h.tags.join(", ")),
                 ("Connection", format!("{:?}", h.session_mode)),
+                ("Icon", h.icon.unwrap_or_default()),
+                ("Color", h.color.unwrap_or_default()),
                 ("Notes", h.notes),
             ]
         }),

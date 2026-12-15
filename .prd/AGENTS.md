@@ -70,7 +70,7 @@ Executar checks pertinentes, revisar diff, verificar riscos de segurança, atual
 - Tauri IPC somente via wrappers tipados em `services/`; tratar cancelamento, erro, loading e offline. Não invocar comandos Rust arbitrários a partir de HTML remoto.
 - Não armazenar senha/chave/token em localStorage, logs, devtools state ou query strings. Limpar inputs sensíveis após uso.
 - Navegação por teclado, foco visível, acessibilidade e mensagens claras. Não executar snippet nem ação destrutiva sem intenção explícita.
-- Usar Lucide para ícones; evitar emoji como ícone funcional. Sem scripts, fontes ou analytics remotos por padrão.
+- Usar Tabler Icons para ícones (ADR-009); evitar emoji como ícone funcional. Sem scripts, fontes ou analytics remotos por padrão.
 
 ## 6. Banco, sync e API
 

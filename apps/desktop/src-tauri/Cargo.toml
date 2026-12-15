@@ -14,7 +14,7 @@ name = "enodia"
 path = "src/main.rs"
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
@@ -24,7 +24,7 @@ enodia-session.workspace = true
 enodia-sftp.workspace = true
 enodia-vault.workspace = true
 serde.workspace = true
-tauri = "2"
+tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tokio.workspace = true
 tokio-util.workspace = true
@@ -32,3 +32,7 @@ tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid.workspace = true
 zeroize.workspace = true
+
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
+# The version Tauri itself uses; reads the desktop's window button layout.
+gtk = "0.19"

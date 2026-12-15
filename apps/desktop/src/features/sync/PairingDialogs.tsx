@@ -1,4 +1,4 @@
-import { Check, CircleCheck, Copy, LoaderCircle } from "lucide-react";
+import { IconCheck, IconCircleCheck, IconCopy, IconLoader2 } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
@@ -83,7 +83,7 @@ export function JoinDialog({ onClose }: { onClose: () => void }) {
 
 const Waiting = ({ children }: { children: string }) => (
   <p role="status" className="flex items-center gap-2 text-body text-muted">
-    <LoaderCircle size={14} className="animate-spin" aria-hidden /> {children}
+    <IconLoader2 size={14} className="animate-spin" aria-hidden /> {children}
   </p>
 );
 
@@ -140,7 +140,7 @@ export function PairingDialog({ state, onClose }: { state: PairingState; onClose
         )}
         {state.step === "finished" && (
           <p role="status" className="flex items-center gap-2 text-body">
-            <CircleCheck size={16} className="text-success" aria-hidden /> Both devices are paired and syncing.
+            <IconCircleCheck size={16} className="text-success" aria-hidden /> Both devices are paired and syncing.
           </p>
         )}
         {state.step === "failed" && <p role="alert" className="text-body text-danger">{state.error.message}</p>}
@@ -179,7 +179,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
   };
   return (
     <Button onClick={copy} aria-label={label}>
-      {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? "Copied" : "Copy"}
+      {copied ? <IconCheck size={14} aria-hidden /> : <IconCopy size={14} aria-hidden />} {copied ? "Copied" : "Copy"}
     </Button>
   );
 }

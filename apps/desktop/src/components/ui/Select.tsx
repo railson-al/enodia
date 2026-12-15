@@ -1,12 +1,20 @@
-import { Check, ChevronDown } from "lucide-react";
+import { IconCheck, IconSelector, type TablerIcon } from "@tabler/icons-react";
 import { Select as Radix } from "radix-ui";
 import { cn } from "./cn";
 import { MENU_CONTENT, MENU_ITEM } from "./menuStyles";
 
+export interface Option {
+  value: string;
+  label: string;
+  icon?: TablerIcon;
+}
+
 interface Props {
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string }[];
+  options: Option[];
+  /** Shown while no option is chosen; without it the first one stands in. */
+  placeholder?: string;
   id?: string;
   /** Toolbar height instead of form height. */
   compact?: boolean;
@@ -17,21 +25,29 @@ interface Props {
 // Radix reserves the empty string, which forms here use for "none".
 const encode = (value: string) => `=${value}`;
 
-export function Select({ value, onChange, options, compact, ...props }: Props) {
-  const selected = options.find((option) => option.value === value) ?? options[0];
+/**
+ * Raised, with a divided arrow, so it never looks like the sunken fields
+ * people type in.
+ */
+export function Select({ value, onChange, options, placeholder, compact, ...props }: Props) {
+  const selected = options.find((option) => option.value === value) ?? (placeholder ? undefined : options[0]);
+  const Icon = selected?.icon;
   return (
     <Radix.Root value={encode(value)} onValueChange={(next) => next && onChange(next.slice(1))}>
       <Radix.Trigger
         {...props}
         className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-control border border-control bg-bg px-2 text-left text-text disabled:opacity-50",
+          "group flex w-full min-w-0 items-center gap-2 rounded-control border border-control bg-raised pl-2 text-left text-text transition-colors duration-100 hover:bg-selected disabled:opacity-50 data-[state=open]:bg-selected",
           compact ? "h-7 text-body" : "h-8 text-field",
         )}
       >
-        <span className="min-w-0 truncate">
-          <Radix.Value>{selected?.label}</Radix.Value>
+        {Icon && <Icon size={14} className="shrink-0 text-muted" aria-hidden />}
+        <span className={cn("min-w-0 flex-1 truncate", !selected && "text-subtle")}>
+          <Radix.Value>{selected?.label ?? placeholder}</Radix.Value>
         </span>
-        <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden />
+        <span className="flex w-7 shrink-0 items-center justify-center self-stretch border-l border-control text-muted" aria-hidden>
+          <IconSelector size={14} />
+        </span>
       </Radix.Trigger>
       <Radix.Portal>
         <Radix.Content
@@ -44,12 +60,13 @@ export function Select({ value, onChange, options, compact, ...props }: Props) {
         >
           <Radix.Viewport>
             {options.map((option) => (
-              <Radix.Item key={option.value} value={encode(option.value)} className={cn(MENU_ITEM, "justify-between")}>
-                <span className="min-w-0 truncate">
+              <Radix.Item key={option.value} value={encode(option.value)} className={MENU_ITEM}>
+                {option.icon && <option.icon size={14} className="shrink-0 text-muted" aria-hidden />}
+                <span className="min-w-0 flex-1 truncate">
                   <Radix.ItemText>{option.label}</Radix.ItemText>
                 </span>
                 <Radix.ItemIndicator className="shrink-0 text-muted">
-                  <Check size={14} aria-hidden />
+                  <IconCheck size={14} aria-hidden />
                 </Radix.ItemIndicator>
               </Radix.Item>
             ))}

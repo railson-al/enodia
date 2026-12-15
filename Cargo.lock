@@ -1839,6 +1839,7 @@ dependencies = [
  "enodia-session",
  "enodia-sftp",
  "enodia-vault",
+ "gtk",
  "serde",
  "tauri",
  "tauri-build",

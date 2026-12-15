@@ -21,7 +21,7 @@ afterEach(cleanup);
 
 const HOST: Host = {
   id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
-  group_id: null, tags: [], notes: "", session_mode: "direct", sort_order: 0,
+  group_id: null, tags: [], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0,
 };
 
 test("first run requires a matching master password without a key store", async () => {
@@ -64,6 +64,44 @@ test("a host is created from the keyboard", async () => {
   });
 });
 
+test("a host signs in with a key created on the spot", async () => {
+  const key = {
+    id: "k1", name: "db.example", kind: "key", algorithm: "ssh-ed25519", fingerprint: "SHA256:abc", public_key: "ssh-ed25519 AAAA", host_count: 0,
+  };
+  const password = { ...key, id: "p1", name: "shared", kind: "password", algorithm: null, fingerprint: null, public_key: null };
+  const identities = [password];
+  const calls = mockBackend({
+    identity_list: () => [...identities],
+    identity_generate: () => {
+      identities.push(key as never);
+      return key;
+    },
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add host" }));
+  await userEvent.type(screen.getByLabelText("Address"), "db.example");
+  await userEvent.type(screen.getByLabelText("Username"), "admin");
+  expect(screen.getByRole("combobox", { name: "Password" }).textContent).toBe("Ask when connecting");
+  await userEvent.click(screen.getByRole("radio", { name: "SSH key" }));
+  expect(screen.getByRole("combobox", { name: "Key" }).textContent).toBe("No keys yet");
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(save.disabled).toBe(true);
+
+  await userEvent.click(screen.getByRole("button", { name: "New key" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "New key" }));
+  expect(dialog.getByLabelText<HTMLInputElement>("Identity name").value).toBe("db.example");
+  await userEvent.click(dialog.getByRole("button", { name: "Generate key" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Key" }).textContent).toBe("db.example"));
+  expect(calls).not.toHaveBeenCalledWith("host_save", expect.anything());
+
+  // Going back to the password keeps the key for later, but does not save it.
+  await userEvent.click(screen.getByRole("radio", { name: "Password" }));
+  expect(screen.getByRole("combobox", { name: "Password" }).textContent).toBe("Ask when connecting");
+  await userEvent.click(screen.getByRole("radio", { name: "SSH key" }));
+  await userEvent.click(save);
+  expect(calls).toHaveBeenCalledWith("host_save", { host: expect.objectContaining({ identity_id: "k1" }) as unknown });
+});
+
 test("deleting a host asks first and focuses Cancel", async () => {
   const calls = mockBackend({ host_list: [HOST] });
   render(<App />);
@@ -83,9 +121,26 @@ test("right click on a host opens its actions", async () => {
   await userEvent.pointer({ keys: "[MouseRight]", target: row });
   const menu = await screen.findByRole("menu");
   const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-  expect(labels).toEqual(["Connect", "Browse files", "Edit", "Duplicate", "Move up", "Move down", "Delete"]);
+  expect(labels).toEqual(["Connect", "Browse files", "Edit", "Change icon…", "Duplicate", "Move up", "Move down", "Delete"]);
   await userEvent.click(within(menu).getByRole("menuitem", { name: "Edit" }));
   expect(await screen.findByRole("dialog", { name: "Edit host" })).toBeTruthy();
+});
+
+test("a host gets its own icon and color", async () => {
+  const calls = mockBackend({ host_list: [HOST] });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Actions for Production" }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Change icon…" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Icon for Production" }));
+  expect(dialog.getByRole("radio", { name: "Server" }).getAttribute("aria-checked")).toBe("true");
+  // Only one choice across icons and logos, and a logo brings its own color.
+  await userEvent.click(dialog.getByRole("radio", { name: "PostgreSQL" }));
+  expect(dialog.getByRole("radio", { name: "Server" }).getAttribute("aria-checked")).toBe("false");
+  expect(dialog.getByRole("radio", { name: "Default color" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(dialog.getByRole("radio", { name: "Docker" }));
+  await userEvent.click(dialog.getByRole("radio", { name: "Red" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+  expect(calls).toHaveBeenCalledWith("host_save", { host: { ...HOST, icon: "logo-docker", color: "red" } });
 });
 
 test("a host is dragged into a group", async () => {
@@ -132,6 +187,33 @@ test("tabs are renamed and closed from their menu", async () => {
   await userEvent.click(screen.getByRole("menuitem", { name: "Split right" }));
   expect(await screen.findAllByText("Local terminal")).toHaveLength(2);
   act(() => useWorkspace.setState({ tabs: [], activeTab: null }));
+});
+
+test("the title bar holds the tabs and the window controls", async () => {
+  const calls = mockBackend({
+    host_list: [HOST],
+    window_chrome: { platform: "linux", left: ["close", "minimize"], right: ["maximize"], rounded: true },
+  });
+  render(<App />);
+  await screen.findByRole("treeitem", { name: "Production" });
+  const bar = within(screen.getAllByRole("banner")[0]!);
+  await userEvent.click(await bar.findByRole("button", { name: "Minimize" }));
+  expect(calls).toHaveBeenCalledWith("plugin:window|minimize", expect.anything());
+  expect(bar.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+    "Close window", "Minimize", "Hide sidebar", "New local terminal", "Workspaces", "Maximize",
+  ]);
+  expect(document.documentElement.hasAttribute("data-rounded")).toBe(true);
+
+  // The window stays movable and closable behind a dialog, without closing it.
+  await userEvent.click(screen.getAllByRole("button", { name: "New host" })[0]!);
+  const minimize = bar.getByRole("button", { name: "Minimize", hidden: true });
+  // Its style allows the click; jsdom loads no stylesheet.
+  await userEvent.setup({ pointerEventsCheck: 0 }).click(minimize);
+  expect(screen.getByRole("dialog", { name: "New host" })).toBeTruthy();
+
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(bar.getByRole("button", { name: "Hide sidebar" }));
+  expect(screen.queryByRole("complementary")).toBeNull();
 });
 
 test("a changed host key cannot be accepted without an explicit check", async () => {

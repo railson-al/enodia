@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Monitor, RefreshCw } from "lucide-react";
+import { IconAlertCircle, IconCircleCheck, IconDeviceDesktop, IconRefresh } from "@tabler/icons-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Section } from "@/components/shared/Section";
 import { Button } from "@/components/ui/Button";
@@ -87,7 +87,7 @@ export function SyncPage() {
 function Notice({ tone, children }: { tone: "warning" | "danger"; children: ReactNode }) {
   return (
     <p role="status" className={`flex items-start gap-2 rounded-control border p-3 text-body ${tone === "danger" ? "border-danger" : "border-warning"}`}>
-      <CircleAlert size={16} className={`mt-0.5 shrink-0 ${tone === "danger" ? "text-danger" : "text-warning"}`} aria-hidden />
+      <IconAlertCircle size={16} className={`mt-0.5 shrink-0 ${tone === "danger" ? "text-danger" : "text-warning"}`} aria-hidden />
       <span>{children}</span>
     </p>
   );
@@ -117,7 +117,7 @@ function Server({ server }: { server: ServerStatus }) {
           </p>
         </div>
         <Button pending={server.syncing} onClick={sync}>
-          {!server.syncing && <RefreshCw size={14} aria-hidden />} Sync now
+          {!server.syncing && <IconRefresh size={14} aria-hidden />} Sync now
         </Button>
       </div>
       {server.rejected > 0 && (
@@ -158,7 +158,7 @@ function Server({ server }: { server: ServerStatus }) {
 function Feature({ on, title, text }: { on: boolean; title: string; text: string }) {
   return (
     <li className="flex items-start gap-2">
-      {on ? <CircleCheck size={14} className="mt-0.5 shrink-0 text-success" aria-hidden /> : <span className="w-3.5 shrink-0" />}
+      {on ? <IconCircleCheck size={14} className="mt-0.5 shrink-0 text-success" aria-hidden /> : <span className="w-3.5 shrink-0" />}
       <span>
         {title} <span className="text-label text-subtle">({on ? "available" : "off on this server"})</span>
         <span className="block text-label text-muted">{text}</span>
@@ -183,7 +183,7 @@ function Devices({ devices, canChange, canAdd }: { devices: Device[]; canChange:
       <ul className="rounded-control border border-line">
         {devices.map((device) => (
           <li key={device.id} className="flex h-10 items-center gap-2 border-b border-line pr-1.5 pl-3 text-body last:border-0">
-            <Monitor size={14} className="shrink-0 text-muted" aria-hidden />
+            <IconDeviceDesktop size={14} className="shrink-0 text-muted" aria-hidden />
             <span className={`min-w-0 flex-1 truncate ${device.revoked ? "text-subtle" : ""}`}>{device.name}</span>
             {device.is_this && <span className="text-label text-muted">This device</span>}
             {device.revoked && <span className="text-label text-danger">Revoked</span>}

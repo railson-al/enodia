@@ -1,4 +1,4 @@
-import { TriangleAlert } from "lucide-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
@@ -125,7 +125,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
                   {host.duplicate && <p className="text-label text-muted">Already in your library.</p>}
                   {host.unsupported.length > 0 && (
                     <p className="flex items-center gap-1 text-label text-warning">
-                      <TriangleAlert size={12} aria-hidden /> Not supported, will be ignored: {host.unsupported.join(", ")}
+                      <IconAlertTriangle size={12} aria-hidden /> Not supported, will be ignored: {host.unsupported.join(", ")}
                     </p>
                   )}
                 </div>

@@ -1,6 +1,7 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
+  --window-radius: 0;
   --bg: #15181e;
   --surface: #1c2029;
   --surface-raised: #242a35;
@@ -19,6 +20,14 @@
   --danger-solid: #a8323b;
   --focus: #a6c5ff;
   --overlay: rgb(8 10 14 / 0.6);
+  --host-red: #f87171;
+  --host-orange: #fb923c;
+  --host-yellow: #facc15;
+  --host-green: #4ade80;
+  --host-teal: #2dd4bf;
+  --host-blue: #60a5fa;
+  --host-purple: #c084fc;
+  --host-pink: #f472b6;
 }
 
 [data-theme="light"] {
@@ -41,4 +50,16 @@
   --danger-solid: #b91c1c;
   --focus: #1d4ed8;
   --overlay: rgb(23 32 51 / 0.35);
+  --host-red: #b91c1c;
+  --host-orange: #b4480c;
+  --host-yellow: #8a6100;
+  --host-green: #166534;
+  --host-teal: #0f6e6a;
+  --host-blue: #1d4ed8;
+  --host-purple: #7429c4;
+  --host-pink: #b01e72;
+}
+
+:root[data-rounded] {
+  --window-radius: 10px;
 }

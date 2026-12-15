@@ -1,4 +1,4 @@
-import { ChevronRight, LayoutPanelLeft } from "lucide-react";
+import { IconChevronRight, IconLayoutDashboard } from "@tabler/icons-react";
 import { DropdownMenu } from "radix-ui";
 import { useState } from "react";
 import { IconButton } from "@/components/ui/Button";
@@ -33,8 +33,8 @@ export function WorkspaceMenu() {
     <>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <IconButton label="Workspaces" className="mr-0.5 ml-auto self-center" disabled={!unlocked}>
-            <LayoutPanelLeft size={16} aria-hidden />
+          <IconButton label="Workspaces" className="mr-1 self-center" disabled={!unlocked}>
+            <IconLayoutDashboard size={16} aria-hidden />
           </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -47,7 +47,7 @@ export function WorkspaceMenu() {
               <DropdownMenu.Sub key={layout.id}>
                 <DropdownMenu.SubTrigger className={cn(MENU_ITEM, "justify-between data-[state=open]:bg-selected")}>
                   {layout.name}
-                  <ChevronRight size={14} className="text-muted" aria-hidden />
+                  <IconChevronRight size={14} className="text-muted" aria-hidden />
                 </DropdownMenu.SubTrigger>
                 <DropdownMenu.Portal>
                   <DropdownMenu.SubContent className={cn(MENU_CONTENT, "min-w-40")}>

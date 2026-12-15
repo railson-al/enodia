@@ -13,3 +13,5 @@ Status: accepted.
   a keyboard paste: multi-line confirmation and removal of control characters. Script injected into
   the WebView could call it too, but that script could already type into open sessions. `arboard`
   (MIT or Apache-2.0) does the reading, without its image support.
+- The page draws the title bar, so the WebView may also move, minimize, maximize and close its own
+  window. It cannot open, resize or reposition windows.

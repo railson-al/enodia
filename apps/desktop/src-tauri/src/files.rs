@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use enodia_client::Client;
-use enodia_core::{Error, ErrorCode, Result};
+use enodia_core::{Error, ErrorCode, Result, domain::IdentitySummary};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::{io::AsyncReadExt, sync::oneshot};
@@ -135,17 +135,16 @@ pub async fn identity_pick_key(
     app: State<'_, Client>,
     name: String,
     passphrase: Option<Zeroizing<String>>,
-) -> Result<bool> {
+) -> Result<Option<IdentitySummary>> {
     app.touch();
     let Some(path) = pick_file(&handle, "Import private key").await else {
-        return Ok(false);
+        return Ok(None);
     };
     let bytes = read_limited(&path, MAX_KEY).await?;
     let pem = std::str::from_utf8(&bytes)
         .map(|text| Zeroizing::new(text.to_owned()))
         .map_err(|_| Error::invalid("This is not a supported private key."))?;
-    app.import_key(name, pem, passphrase).await?;
-    Ok(true)
+    app.import_key(name, pem, passphrase).await.map(Some)
 }
 
 #[tauri::command]

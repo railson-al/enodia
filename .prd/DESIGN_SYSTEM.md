@@ -63,7 +63,7 @@ Resolver `system` com `prefers-color-scheme`, atualizar tema sem reiniciar sess�
 - Terminal: JetBrains Mono se distribuída com licença adequada, ou SF Mono / Cascadia Mono / monospace local; ligatures opt-in e fallback Unicode.
 - Escala: 11px metadados; 12px labels; 13px corpo compacto; 14px campos e listas; 16px títulos de painel; 20px títulos de tela. Terminal padrão 13px, configurável 10–24px. Line-height UI 1.4–1.5; terminal inicial 1.2 a validar.
 - Espaçamento base 4px: 4, 8, 12, 16, 24, 32. Raios 4px controls, 6px menus, 8px dialogs. Bordas 1px; sombras reservadas a overlays.
-- Ícones Lucide 16px padrão, 18–20px activity bar, 24px empty states. Ícone funcional tem nome acessível e tooltip.
+- Ícones Tabler (ADR-009) 16px padrão, 18–20px activity bar, 24px empty states. Ícone funcional tem nome acessível e tooltip.
 - Transições 100–180ms para hover/menu; sem animação de terminal, layout animado pesado ou flash. Respeitar `prefers-reduced-motion`.
 
 ## 4. App shell e layout
@@ -88,10 +88,10 @@ Resolver `system` com `prefers-color-scheme`, atualizar tema sem reiniciar sess�
 
 | Região | Tamanho inicial / regra |
 |---|---|
-| Title bar | 32–38px; preservar controles nativos e área de drag por plataforma |
+| Title bar | 38px, desenhada pela aplicação (`TitleBar.tsx`) e contínua com sidebar e abas: controles da janela no lado configurado no sistema, alternar sidebar, abas. macOS mantém os controles nativos; área livre arrasta a janela |
 | Activity bar | 44px; Hosts, Sessions, SFTP, Identities, Snippets, Settings |
 | Sidebar | 240px inicial, 180–380px ajustável; recolhível |
-| Tab bar | 32px; overflow com scroll/menu; estado de conexão |
+| Tab bar | dentro da title bar; overflow com scroll/menu; estado de conexão |
 | Workspace | flexível, min pane 180×100px (ajustar em teste); split horizontal/vertical |
 | Bottom panel | 180px inicial, ajustável/recolhível; oculto por padrão até uso |
 | Status bar | 24px; informações compactas, sem dados secretos |
@@ -105,12 +105,14 @@ Janela desktop de referência 1280×800; mínima proposta 800×500, a validar. E
 | Button | 28–32px de altura; primary/secondary/ghost/destructive; loading impede double submit |
 | IconButton | 28–32px de área clicável, tooltip e aria-label; alvos maiores quando necessário |
 | Input / Select | 32px, label persistente, erro abaixo; não depender de placeholder |
+| Input × Select | input é rebaixado (`--bg`); Select é elevado (`--surface-raised`), com ícone da opção e seta separada por divisor, para reconhecer o seletor sem ler |
+| Segmented | 2–3 opções que mudam o restante do formulário (ex.: senha ou chave) |
 | Menu / lista suspensa | aparência única (`menuStyles.ts`) para menu de ações, menu de contexto e Select; linha com menu de ações abre os mesmos itens no clique direito; não usar `<select>` nativo |
-| HostRow | 28–32px, indentação de árvore, ícone/status, nome truncado, ações no hover/foco |
+| HostRow | 28–32px, indentação de árvore, ícone e cor escolhidos pelo usuário (`hostIcons.ts`, tokens `--host-*`), nome truncado, ações no hover/foco |
 | Tab | nome, estado, close; seleção com cor + borda; drag com alternativa por teclado |
 | SplitPane | divider 1px, hit area maior; teclado para resize e troca de foco |
 | CommandPalette | modal ~560px, busca fuzzy, categorias, atalho, lista virtual se necessário |
-| Dialog | 400–520px padrão, título, consequência, ação primária e cancelamento |
+| Dialog | 400–520px padrão; até 800px em duas colunas com seções quando o formulário é longo (New host); título, consequência, ação primária e cancelamento |
 | Toast | mensagens transitórias não críticas; persistir falhas importantes no painel/contexto |
 | StatusDot | ícone + texto acessível: connected, connecting, offline, error, detached |
 | TransferRow | nome, progresso, tamanho, velocidade quando disponível, pause/cancel conforme suporte |

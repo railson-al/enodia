@@ -1,4 +1,7 @@
-import { ChevronDown, ChevronRight, FileDown, Folder, FolderPlus, Plus, Server, SquareTerminal } from "lucide-react";
+import {
+  IconChevronDown, IconChevronRight, IconFileDownload, IconFolder, IconFolderPlus, IconPlus, IconServer2,
+  IconTerminal2,
+} from "@tabler/icons-react";
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchInput, SidebarHeader } from "@/components/shared/SidebarHeader";
@@ -11,6 +14,7 @@ import { useLibrary } from "@/stores/library";
 import { useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import type { Group, Host } from "@/types";
+import { AppearanceDialog, HostIcon } from "./Appearance";
 import { GroupDialog } from "./GroupDialog";
 import { HostDialog } from "./HostDialog";
 import { ImportDialog } from "./ImportDialog";
@@ -22,6 +26,7 @@ type Editing =
   | { type: "group"; group?: Group }
   | { type: "import" }
   | { type: "tmux"; host: Host }
+  | { type: "appearance"; host: Host }
   | null;
 
 export const HOST_SEARCH_LABEL = "Search hosts";
@@ -139,6 +144,7 @@ export function HostsSidebar() {
       ? [{ label: "tmux sessions…", onSelect: () => setEditing({ type: "tmux", host }) }]
       : []),
     { label: "Edit", onSelect: () => setEditing({ type: "host", host }) },
+    { label: "Change icon…", onSelect: () => setEditing({ type: "appearance", host }) },
     { label: "Duplicate", onSelect: () => void report(ipc.hosts.duplicate(host.id)) },
     { label: "Move up", onSelect: () => move(host, -1) },
     { label: "Move down", onSelect: () => move(host, 1) },
@@ -166,24 +172,24 @@ export function HostsSidebar() {
     <>
       <SidebarHeader title="Hosts">
         <IconButton label="New local terminal" onClick={() => openTab("Local", { type: "local" })}>
-          <SquareTerminal size={16} aria-hidden />
+          <IconTerminal2 size={16} aria-hidden />
         </IconButton>
         <IconButton label="Import SSH config" onClick={() => setEditing({ type: "import" })}>
-          <FileDown size={16} aria-hidden />
+          <IconFileDownload size={16} aria-hidden />
         </IconButton>
         <IconButton label="New group" onClick={() => setEditing({ type: "group" })}>
-          <FolderPlus size={16} aria-hidden />
+          <IconFolderPlus size={16} aria-hidden />
         </IconButton>
         <IconButton label="New host" onClick={() => setEditing({ type: "host" })}>
-          <Plus size={16} aria-hidden />
+          <IconPlus size={16} aria-hidden />
         </IconButton>
       </SidebarHeader>
       <SearchInput label={HOST_SEARCH_LABEL} value={query} onChange={setQuery} />
       {rows.length === 0 && !loading ? (
         query ? (
-          <EmptyState icon={Server} title="No matching hosts" />
+          <EmptyState icon={IconServer2} title="No matching hosts" />
         ) : (
-          <EmptyState icon={Server} title="No hosts yet" description="Add a host or import your SSH config.">
+          <EmptyState icon={IconServer2} title="No hosts yet" description="Add a host or import your SSH config.">
             <Button variant="primary" onClick={() => setEditing({ type: "host" })}>
               Add host
             </Button>
@@ -245,8 +251,8 @@ export function HostsSidebar() {
                 >
                   {row.type === "group" ? (
                     <>
-                      {row.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-                      <Folder size={14} className="shrink-0 text-subtle" aria-hidden />
+                      {row.open ? <IconChevronDown size={14} aria-hidden /> : <IconChevronRight size={14} aria-hidden />}
+                      <IconFolder size={14} className="shrink-0 text-subtle" aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{name}</span>
                       <span className="text-meta text-subtle group-focus-within:hidden group-hover:hidden">{row.count}</span>
                       <ActionMenu
@@ -257,7 +263,7 @@ export function HostsSidebar() {
                     </>
                   ) : (
                     <>
-                      <Server size={14} className="ml-3.5 shrink-0 text-subtle" aria-hidden />
+                      <HostIcon host={row.host} className="ml-3" />
                       <span className="min-w-0 flex-1 truncate" title={`${row.host.username}@${row.host.address}:${row.host.port}`}>
                         {name}
                       </span>
@@ -283,6 +289,7 @@ export function HostsSidebar() {
         <HostDialog host={editing.host} groupId={editing.groupId} onClose={() => setEditing(null)} />
       )}
       {editing?.type === "import" && <ImportDialog onClose={() => setEditing(null)} />}
+      {editing?.type === "appearance" && <AppearanceDialog host={editing.host} onClose={() => setEditing(null)} />}
       {editing?.type === "tmux" && <TmuxDialog host={editing.host} onClose={() => setEditing(null)} />}
       {editing?.type === "group" && <GroupDialog group={editing.group} onClose={() => setEditing(null)} />}
     </>

@@ -11,7 +11,7 @@ import { useLibrary } from "@/stores/library";
 import { DEFAULTS, usePreferences } from "@/stores/preferences";
 import { TERMINAL_THEMES } from "@/styles/terminal-themes";
 import type { Preferences } from "@/types";
-import { RotateCcw, Trash2 } from "lucide-react";
+import { IconRestore, IconTrash } from "@tabler/icons-react";
 
 export function SettingsPage() {
   const value = usePreferences((s) => s.value);
@@ -254,7 +254,7 @@ function KnownHosts() {
               <p className="truncate font-mono text-meta text-subtle" data-selectable>{host.algorithm} {host.fingerprint}</p>
             </div>
             <IconButton label={`Forget ${host.address}`} onClick={() => void forget(host.id, host.address)}>
-              <Trash2 size={14} aria-hidden />
+              <IconTrash size={14} aria-hidden />
             </IconButton>
           </li>
         ))}
@@ -275,7 +275,7 @@ function Backup() {
       <div className="flex gap-2">
         <Button disabled={!unlocked} onClick={() => setDialog("export")}>Export backup…</Button>
         <Button disabled={!unlocked} onClick={() => setDialog("restore")}>
-          <RotateCcw size={14} aria-hidden /> Restore backup…
+          <IconRestore size={14} aria-hidden /> Restore backup…
         </Button>
       </div>
       {dialog && <BackupDialog mode={dialog} onClose={() => setDialog(null)} />}
