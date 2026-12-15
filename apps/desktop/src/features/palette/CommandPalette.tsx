@@ -1,12 +1,13 @@
 import { Command } from "cmdk";
 import {
-  IconBolt, IconCode, IconCornerDownLeft, IconLayoutDashboard, IconSettings, type TablerIcon,
+  IconBolt, IconCode, IconCornerDownLeft, IconLayoutDashboard, IconSettings,
 } from "@tabler/icons-react";
 import { Dialog as Radix } from "radix-ui";
 import { useRef, type ReactNode } from "react";
 import { BINDINGS, bindingFor, prettyKeys, type Action } from "@/app/keybindings";
 import { perform } from "@/app/shortcuts";
 import { cn } from "@/components/ui/cn";
+import type { IconType } from "@/components/ui/icon";
 import { keepOpenOnTitleBar, OVERLAY } from "@/components/ui/overlay";
 import { returnFocus } from "@/components/ui/returnFocus";
 import { insertSnippet } from "@/features/snippets/actions";
@@ -73,7 +74,7 @@ export function CommandPalette() {
                       key={host.id}
                       id={`host ${host.id}`}
                       icon={hostIcon(host.icon)}
-                      color={hostColor(host.color)}
+                      color={hostColor(host)}
                       label={host.name}
                       detail={`${host.username}@${host.address}`}
                       keywords={[host.address, host.username, ...host.tags]}
@@ -144,7 +145,7 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
 
 interface ItemProps {
   id: string;
-  icon: TablerIcon;
+  icon: IconType;
   color?: string;
   label: string;
   detail?: string;

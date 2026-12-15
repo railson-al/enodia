@@ -7,13 +7,14 @@ import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { useAction } from "@/components/ui/useAction";
 import { ipc } from "@/services/ipc";
 import type { Host, HostDraft } from "@/types";
-import { DEFAULT_ICON, HOST_COLORS, HOST_ICONS, hostColor, hostIcon } from "./hostIcons";
+import { DEFAULT_ICON, HOST_COLORS, HOST_ICONS, colorValue, hostColor, hostIcon } from "./hostIcons";
+import { HOST_LOGOS } from "./logos";
 
 type Appearance = Pick<HostDraft, "icon" | "color">;
 
 /** The name next to it says which host it is, so this stays decorative. */
 export function HostIcon({ host, large, className }: { host: Appearance; large?: boolean; className?: string }) {
-  const color = hostColor(host.color);
+  const color = hostColor(host);
   return (
     <span
       style={color ? { color, backgroundColor: `color-mix(in srgb, ${color} 18%, transparent)` } : undefined}
@@ -25,28 +26,31 @@ export function HostIcon({ host, large, className }: { host: Appearance; large?:
 }
 
 export function AppearancePicker({ value, onChange }: { value: Appearance; onChange: (value: Appearance) => void }) {
-  const color = hostColor(value.color);
+  const color = hostColor(value);
+  const selected = hostIcon(value.icon) === hostIcon(null) ? DEFAULT_ICON : (value.icon ?? DEFAULT_ICON);
+  const pick = (icon: string) => onChange({ icon: icon === DEFAULT_ICON ? null : icon, color: value.color });
   return (
     <div className="flex flex-col gap-3">
-      <Choices
-        label="Icon"
-        value={HOST_ICONS.some((icon) => icon.value === value.icon) ? (value.icon ?? DEFAULT_ICON) : DEFAULT_ICON}
-        onChange={(icon) => onChange({ icon: icon === DEFAULT_ICON ? null : icon, color: value.color })}
-      >
-        {HOST_ICONS.map(({ value: name, label, icon: Icon }) => (
-          <RadioGroup.Item
-            key={name}
-            value={name}
-            aria-label={label}
-            title={label}
-            className="flex size-8 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-text data-[state=checked]:bg-selected data-[state=checked]:text-text data-[state=checked]:shadow-[inset_0_0_0_1px_var(--accent)]"
-          >
-            <Icon size={16} style={{ color: value.icon === name || (!value.icon && name === DEFAULT_ICON) ? color : undefined }} aria-hidden />
-          </RadioGroup.Item>
-        ))}
-      </Choices>
-      <Choices label="Color" value={color ? (value.color ?? "") : ""} onChange={(next) => onChange({ icon: value.icon, color: next || null })}>
-        {[{ value: "", label: "No color" }, ...HOST_COLORS].map(({ value: name, label }) => (
+      {[
+        { label: "Icon", choices: HOST_ICONS },
+        { label: "Logo", choices: HOST_LOGOS },
+      ].map(({ label: group, choices }) => (
+        <Choices key={group} label={group} value={selected} onChange={pick}>
+          {choices.map(({ value: name, label, icon: Icon }) => (
+            <RadioGroup.Item
+              key={name}
+              value={name}
+              aria-label={label}
+              title={label}
+              className="flex size-8 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-text data-[state=checked]:bg-selected data-[state=checked]:text-text data-[state=checked]:shadow-[inset_0_0_0_1px_var(--accent)]"
+            >
+              <Icon size={16} style={{ color: selected === name ? color : undefined }} aria-hidden />
+            </RadioGroup.Item>
+          ))}
+        </Choices>
+      ))}
+      <Choices label="Color" value={colorValue(value.color) ? (value.color ?? "") : ""} onChange={(next) => onChange({ icon: value.icon, color: next || null })}>
+        {[{ value: "", label: "Default color" }, ...HOST_COLORS].map(({ value: name, label }) => (
           <RadioGroup.Item
             key={name}
             value={name}
@@ -55,7 +59,7 @@ export function AppearancePicker({ value, onChange }: { value: Appearance; onCha
             className="flex size-8 items-center justify-center rounded-control hover:bg-raised"
           >
             <span
-              style={{ backgroundColor: hostColor(name) }}
+              style={{ backgroundColor: colorValue(name) }}
               className={cn("flex size-5 items-center justify-center rounded-full text-bg", !name && "border border-control text-text")}
             >
               <RadioGroup.Indicator>
@@ -104,7 +108,7 @@ export function AppearanceButton({ value, onChange }: { value: Appearance; onCha
           <IconChevronDown size={12} className="text-muted" aria-hidden />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content align="start" sideOffset={4} aria-label="Icon and color" className={cn(MENU_CONTENT, "w-60 p-3")}>
+          <Popover.Content align="start" sideOffset={4} aria-label="Icon and color" className={cn(MENU_CONTENT, "max-h-(--radix-popover-content-available-height) w-78 overflow-y-auto p-3")}>
             <AppearancePicker value={value} onChange={onChange} />
           </Popover.Content>
         </Popover.Portal>

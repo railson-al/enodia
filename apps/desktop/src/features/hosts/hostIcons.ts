@@ -1,8 +1,11 @@
 import {
   IconArchive, IconBolt, IconBox, IconBug, IconBuilding, IconChartBar, IconCloud, IconContainer, IconCpu, IconDatabase,
   IconDeviceDesktop, IconDeviceLaptop, IconFlask, IconHome, IconLock, IconMail, IconNetwork, IconRocket,
-  IconRouter, IconServer2, IconShield, IconStar, IconTerminal, IconWorld, type TablerIcon,
+  IconRouter, IconServer2, IconShield, IconStar, IconTerminal, IconWorld,
 } from "@tabler/icons-react";
+import type { IconType } from "@/components/ui/icon";
+import type { HostDraft } from "@/types";
+import { HOST_LOGOS } from "./logos";
 
 export interface Choice {
   /** Saved with the host, so a name never changes meaning. */
@@ -12,7 +15,7 @@ export interface Choice {
 
 export const DEFAULT_ICON = "server";
 
-export const HOST_ICONS: (Choice & { icon: TablerIcon })[] = [
+export const HOST_ICONS: (Choice & { icon: IconType })[] = [
   { value: DEFAULT_ICON, label: "Server", icon: IconServer2 },
   { value: "database", label: "Database", icon: IconDatabase },
   { value: "storage", label: "Storage", icon: IconArchive },
@@ -50,9 +53,15 @@ export const HOST_COLORS: Choice[] = [
   { value: "pink", label: "Pink" },
 ];
 
-export const hostIcon = (name: string | null): TablerIcon =>
-  HOST_ICONS.find(({ value }) => value === name)?.icon ?? IconServer2;
+const logoOf = (icon: string | null) => HOST_LOGOS.find(({ value }) => value === icon);
 
-/** A theme color, or nothing for the default and for names this version does not know. */
-export const hostColor = (name: string | null): string | undefined =>
+export const hostIcon = (name: string | null): IconType =>
+  (HOST_ICONS.find(({ value }) => value === name) ?? logoOf(name))?.icon ?? IconServer2;
+
+/** A theme color, or nothing for names this version does not know. */
+export const colorValue = (name: string | null | undefined): string | undefined =>
   HOST_COLORS.some(({ value }) => value === name) ? `var(--host-${name})` : undefined;
+
+/** The chosen color; without one a logo uses the color of its brand. */
+export const hostColor = ({ icon, color }: Pick<HostDraft, "icon" | "color">): string | undefined =>
+  colorValue(color) ?? colorValue(logoOf(icon)?.color);

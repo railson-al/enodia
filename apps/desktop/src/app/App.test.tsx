@@ -133,10 +133,14 @@ test("a host gets its own icon and color", async () => {
   await userEvent.click(await screen.findByRole("menuitem", { name: "Change icon…" }));
   const dialog = within(await screen.findByRole("dialog", { name: "Icon for Production" }));
   expect(dialog.getByRole("radio", { name: "Server" }).getAttribute("aria-checked")).toBe("true");
-  await userEvent.click(dialog.getByRole("radio", { name: "Database" }));
+  // Only one choice across icons and logos, and a logo brings its own color.
+  await userEvent.click(dialog.getByRole("radio", { name: "PostgreSQL" }));
+  expect(dialog.getByRole("radio", { name: "Server" }).getAttribute("aria-checked")).toBe("false");
+  expect(dialog.getByRole("radio", { name: "Default color" }).getAttribute("aria-checked")).toBe("true");
+  await userEvent.click(dialog.getByRole("radio", { name: "Docker" }));
   await userEvent.click(dialog.getByRole("radio", { name: "Red" }));
   await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-  expect(calls).toHaveBeenCalledWith("host_save", { host: { ...HOST, icon: "database", color: "red" } });
+  expect(calls).toHaveBeenCalledWith("host_save", { host: { ...HOST, icon: "logo-docker", color: "red" } });
 });
 
 test("a host is dragged into a group", async () => {
