@@ -11,8 +11,8 @@ use std::time::Duration;
 use enodia_core::{Error, ErrorCode, Result};
 use enodia_ssh::SshConnection;
 use russh_sftp::{
-    client::{Config, SftpSession, error::Error as SftpError, fs::Metadata},
-    protocol::StatusCode,
+    client::{Config, RawSftpSession, SftpSession, error::Error as SftpError, fs::Metadata},
+    protocol::{File, StatusCode},
 };
 use serde::Serialize;
 
@@ -23,6 +23,7 @@ const MAX_ENTRIES: usize = 10_000;
 const MAX_DELETE: usize = 50_000;
 const MAX_DEPTH: usize = 64;
 const LIST_TIMEOUT: Duration = Duration::from_secs(60);
+const DELETE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const REQUEST_TIMEOUT_SECS: u64 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -57,26 +58,38 @@ pub struct Listing {
 
 pub struct Sftp {
     session: SftpSession,
+    /// Reads directories in batches. The listing of `SftpSession` holds every
+    /// name before it returns, however many the server sends.
+    directories: RawSftpSession,
     connection: SshConnection,
+}
+
+fn config() -> Config {
+    Config {
+        request_timeout_secs: REQUEST_TIMEOUT_SECS,
+        ..Config::default()
+    }
+}
+
+fn no_sftp() -> Error {
+    Error::new(
+        ErrorCode::Unsupported,
+        "The host does not offer file access (SFTP).",
+    )
 }
 
 impl Sftp {
     pub async fn open(connection: SshConnection) -> Result<Self> {
         let stream = connection.open_subsystem("sftp").await?;
-        let config = Config {
-            request_timeout_secs: REQUEST_TIMEOUT_SECS,
-            ..Config::default()
-        };
-        let session = SftpSession::new_with_config(stream, config)
+        let session = SftpSession::new_with_config(stream, config())
             .await
-            .map_err(|_| {
-                Error::new(
-                    ErrorCode::Unsupported,
-                    "The host does not offer file access (SFTP).",
-                )
-            })?;
+            .map_err(|_| no_sftp())?;
+        let stream = connection.open_subsystem("sftp").await?;
+        let directories = RawSftpSession::new_with_config(stream, config());
+        directories.init().await.map_err(|_| no_sftp())?;
         Ok(Self {
             session,
+            directories,
             connection,
         })
     }
@@ -94,28 +107,18 @@ impl Sftp {
                 .await
                 .map_err(|e| self.failed(&e))?
                 .to_string();
-            let read = self
-                .session
-                .read_dir(path.as_str())
-                .await
-                .map_err(|e| self.failed(&e))?;
-            let mut entries: Vec<Entry> = read
-                .take(MAX_ENTRIES + 1)
-                .map(|entry| {
-                    let name = entry.file_name().to_string();
-                    let metadata = entry.metadata();
-                    Entry {
-                        usable: path::is_component(&name) && !name.contains('\u{fffd}'),
-                        kind: kind(&metadata),
-                        size: metadata.size,
-                        modified: metadata.mtime,
-                        mode: metadata.permissions.map(|mode| mode & 0o7777),
-                        name,
-                    }
+            let (names, truncated) = self.read_names(&path, MAX_ENTRIES).await?;
+            let mut entries: Vec<Entry> = names
+                .into_iter()
+                .map(|(name, metadata)| Entry {
+                    usable: path::is_component(&name) && !name.contains('\u{fffd}'),
+                    kind: kind(&metadata),
+                    size: metadata.size,
+                    modified: metadata.mtime,
+                    mode: metadata.permissions.map(|mode| mode & 0o7777),
+                    name,
                 })
                 .collect();
-            let truncated = entries.len() > MAX_ENTRIES;
-            entries.truncate(MAX_ENTRIES);
             entries.sort_by_cached_key(|e| (e.kind != EntryKind::Directory, e.name.to_lowercase()));
             Ok(Listing {
                 path,
@@ -151,11 +154,31 @@ impl Sftp {
     /// Deletes an entry and, for directories, everything inside. Links are
     /// removed, never followed.
     pub async fn delete(&self, directory: &str, name: &str) -> Result<()> {
-        let root = child(directory, name)?;
+        tokio::time::timeout(DELETE_TIMEOUT, self.delete_tree(directory, name))
+            .await
+            .map_err(|_| {
+                Error::new(
+                    ErrorCode::Timeout,
+                    "Deleting took too long and stopped. Some items were removed.",
+                )
+            })?
+    }
+
+    async fn delete_tree(&self, directory: &str, name: &str) -> Result<()> {
+        // Every path below is this one plus names that were seen as real
+        // directories, so its canonical form must stay the same.
+        let base = self
+            .session
+            .canonicalize(directory)
+            .await
+            .map_err(|e| self.failed(&e))?
+            .to_string();
+        let root = child(&base, name)?;
         // Directories are visited twice: to list them, then to remove them.
         let mut stack = vec![(root, 0_usize, false)];
         let mut seen = 0;
         while let Some((path, depth, emptied)) = stack.pop() {
+            self.same_parent(&path).await?;
             if emptied {
                 self.session
                     .remove_dir(path)
@@ -163,12 +186,8 @@ impl Sftp {
                     .map_err(|e| self.failed(&e))?;
                 continue;
             }
-            seen += 1;
-            if seen > MAX_DELETE || depth > MAX_DEPTH {
-                return Err(Error::new(
-                    ErrorCode::LimitExceeded,
-                    "This folder is too large to delete here. Some items were removed.",
-                ));
+            if depth > MAX_DEPTH {
+                return Err(too_large());
             }
             let metadata = self
                 .session
@@ -182,21 +201,76 @@ impl Sftp {
                     .map_err(|e| self.failed(&e))?;
                 continue;
             }
-            let entries = self
-                .session
-                .read_dir(path.as_str())
-                .await
-                .map_err(|e| self.failed(&e))?;
+            let budget = MAX_DELETE.saturating_sub(seen);
+            let (names, truncated) = self.read_names(&path, budget).await?;
+            if truncated {
+                return Err(too_large());
+            }
+            seen += names.len();
             stack.push((path.clone(), depth, true));
-            for entry in entries {
-                stack.push((
-                    child(&path, &entry.file_name().to_string())?,
-                    depth + 1,
-                    false,
-                ));
+            for (name, _) in names {
+                stack.push((child(&path, &name)?, depth + 1, false));
             }
         }
         Ok(())
+    }
+
+    /// Stops when a directory on the way to `path` turned into a link, or
+    /// moved, after it was looked at: removing through it would delete
+    /// outside the chosen folder. SFTP has no operations relative to an open
+    /// directory, so a short window remains between this check and the
+    /// removal.
+    async fn same_parent(&self, path: &str) -> Result<()> {
+        let Some((parent, _)) = path::parent(path) else {
+            return Ok(());
+        };
+        let canonical = self
+            .session
+            .canonicalize(parent)
+            .await
+            .map_err(|e| self.failed(&e))?;
+        if canonical.as_str() == parent {
+            Ok(())
+        } else {
+            Err(Error::new(
+                ErrorCode::Conflict,
+                "A folder changed while it was being deleted, so deleting stopped. Some items were removed.",
+            ))
+        }
+    }
+
+    /// Up to `limit` names in `path`, without `.` and `..`, and whether there
+    /// were more. Reads in batches and stops there, so a server cannot make
+    /// this hold a listing of any size.
+    async fn read_names(
+        &self,
+        path: &str,
+        limit: usize,
+    ) -> Result<(Vec<(String, Metadata)>, bool)> {
+        let handle = self
+            .directories
+            .opendir(path)
+            .await
+            .map_err(|e| self.failed(&e))?
+            .handle;
+        let mut names = Vec::new();
+        let outcome = loop {
+            match self.directories.readdir(handle.clone()).await {
+                // Servers end with EOF; an empty batch would never end.
+                Ok(batch) if batch.files.is_empty() => break Ok(false),
+                Ok(batch) => {
+                    if collect(&mut names, batch.files, limit) {
+                        break Ok(true);
+                    }
+                }
+                Err(SftpError::Status(status)) if status.status_code == StatusCode::Eof => {
+                    break Ok(false);
+                }
+                Err(error) => break Err(self.failed(&error)),
+            }
+        };
+        let _ = self.directories.close(handle).await;
+        outcome.map(|truncated| (names, truncated))
     }
 
     async fn lookup(&self, path: &str) -> Result<Option<Metadata>> {
@@ -245,6 +319,29 @@ impl Sftp {
     }
 }
 
+/// Adds one batch of names to `names`. Returns `true`, and stops, once
+/// there are more than `limit`.
+fn collect(names: &mut Vec<(String, Metadata)>, batch: Vec<File>, limit: usize) -> bool {
+    for file in batch {
+        let name = file.filename.to_string();
+        if name == "." || name == ".." {
+            continue;
+        }
+        if names.len() >= limit {
+            return true;
+        }
+        names.push((name, file.attrs));
+    }
+    false
+}
+
+fn too_large() -> Error {
+    Error::new(
+        ErrorCode::LimitExceeded,
+        "This folder is too large to delete here. Some items were removed.",
+    )
+}
+
 fn exists() -> Error {
     Error::new(
         ErrorCode::AlreadyExists,
@@ -271,5 +368,33 @@ fn kind(metadata: &Metadata) -> EntryKind {
         EntryKind::Symlink
     } else {
         EntryKind::Other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn batch(names: &[&str]) -> Vec<File> {
+        names
+            .iter()
+            .map(|name| File {
+                filename: (*name).into(),
+                longname: String::new(),
+                attrs: Metadata::default(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn listings_stop_at_the_limit() {
+        let mut names = Vec::new();
+        assert!(!collect(&mut names, batch(&[".", "..", "a", "b"]), 3));
+        assert!(collect(&mut names, batch(&["c", "d", "e"]), 3));
+        let kept: Vec<_> = names.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(kept, ["a", "b", "c"]);
+        let mut none = Vec::new();
+        assert!(collect(&mut none, batch(&["x"]), 0));
+        assert!(none.is_empty());
     }
 }
