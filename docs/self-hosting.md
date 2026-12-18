@@ -46,7 +46,7 @@ The app refuses plain HTTP except on the same computer.
 | `ENODIA_PUBLIC_URL` | `http://127.0.0.1:8470` | Address the app uses. Devices sign in to exactly this name. |
 | `ENODIA_LISTEN` | `127.0.0.1:8470` | Local address. |
 | `ENODIA_DATA` | `data` | Directory of the database. |
-| `ENODIA_BEHIND_PROXY` | `false` | Read the client address from `X-Forwarded-For`, for rate limits. Only set it if nothing but your proxy can reach the server. |
+| `ENODIA_BEHIND_PROXY` | `false` | Read the client address from `X-Forwarded-For`, for rate limits. Set it whenever a proxy is in front: without it every client shares one address, and so one request-slot cap and one rate budget. Only set it if nothing but your proxy can reach the server. |
 | `ENODIA_STORAGE_MB` | `512` | Limit for encrypted changes. |
 | `ENODIA_RELAY` | `false` | Allow the relay. |
 | `ENODIA_MANAGED_SESSIONS` | `false` | Allow managed sessions. |
@@ -69,6 +69,13 @@ replace the passwords and keys it had.
 
 `enodia-server devices` and `enodia-server revoke ID` work without the app. They only close
 the door on this server and do not change the encryption key: revoke in the app too.
+
+`enodia-server devices` also shows `added-by` and `revoked-by`. The app revokes server devices
+that are not group members 30 minutes after it first sees them. Revoke by hand any active
+device that no group member registered, or that a revoked device registered.
+
+A device revoked by another device that is still active may sign in only to revoke that
+device back; both then stay revoked. This is the mutual revocation of ADR-004.
 
 If you lose every device, the data on the server cannot be decrypted. Keep an encrypted
 backup from **Settings → Backup**.
@@ -95,3 +102,6 @@ Devices notice that the server went back in time, say so, and send what it lost.
 Before an upgrade make a backup. Then run `git pull && docker compose up -d --build`. The
 server keeps a copy of the old database as `/data/server.pre-migration.db` when its format
 changes. To go back, restore that copy and start the previous version.
+
+The first start after upgrading from 0.1.0 reads the existing log once, to mark which entries
+are membership and key changes. These are never compacted.
