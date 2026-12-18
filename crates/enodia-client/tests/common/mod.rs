@@ -174,7 +174,7 @@ pub async fn pairing(client: &Client, wanted: impl Fn(&PairingState) -> bool) ->
 }
 
 pub async fn pair(inviter: &Client, guest: &Client, name: &str) {
-    inviter.pairing_invite().await.unwrap();
+    inviter.pairing_invite(Some(secret(MASTER))).await.unwrap();
     let PairingState::Waiting { address, code } =
         pairing(inviter, |s| matches!(s, PairingState::Waiting { .. })).await
     else {

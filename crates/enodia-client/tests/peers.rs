@@ -127,14 +127,14 @@ async fn pairings_end_cleanly_and_settings_survive_a_restart() {
     let b = profile(directories[1].path()).await;
 
     // Cancelled: the port goes back to direct sync.
-    a.pairing_invite().await.unwrap();
+    a.pairing_invite(Some(secret(MASTER))).await.unwrap();
     pairing(&a, |s| matches!(s, PairingState::Waiting { .. })).await;
     a.pairing_cancel();
     until("listening again", async || status(&a).await.listening).await;
     assert_eq!(status(&a).await.address, address);
 
     // Refused: nobody joins and both hear about it.
-    a.pairing_invite().await.unwrap();
+    a.pairing_invite(Some(secret(MASTER))).await.unwrap();
     let waiting = pairing(&a, |s| matches!(s, PairingState::Waiting { .. })).await;
     let PairingState::Waiting { address: at, code } = waiting else {
         unreachable!()

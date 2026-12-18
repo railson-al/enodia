@@ -493,8 +493,11 @@ impl Client {
         });
     }
 
-    /// Shows a one-use code and waits for the device that enters it.
-    pub async fn pairing_invite(&self) -> Result<()> {
+    /// Shows a one-use code and waits for the device that enters it. The
+    /// new device receives the whole library, so the user proves presence
+    /// first, as for a key export.
+    pub async fn pairing_invite(&self, password: Option<Zeroizing<String>>) -> Result<()> {
+        self.reauthenticate(password).await?;
         if self.server_url().await?.is_some() {
             return self.invite_by_server().await;
         }

@@ -124,7 +124,7 @@ export const ipc = {
   },
   pairing: {
     state: () => call<T.PairingState>("pairing_state"),
-    invite: () => call<undefined>("pairing_invite"),
+    invite: (password: string | null) => call<undefined>("pairing_invite", { password }),
     join: (address: string, code: string, deviceName: string) => call<undefined>("pairing_join", { address, code, deviceName }),
     decide: (accept: boolean) => call<undefined>("pairing_decide", { accept }),
     cancel: () => call<undefined>("pairing_cancel"),
@@ -166,7 +166,7 @@ export const ipc = {
     save: (layout: T.WorkspaceLayout) => call<undefined>("layout_save", { layout }),
   },
   backup: {
-    export: (passphrase: string) => call<boolean>("backup_export", { passphrase }),
+    export: (password: string | null, passphrase: string) => call<boolean>("backup_export", { password, passphrase }),
     restore: (passphrase: string) => call<number | null>("backup_restore", { passphrase }),
   },
   sessions: {

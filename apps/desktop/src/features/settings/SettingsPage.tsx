@@ -284,14 +284,19 @@ function Backup() {
 }
 
 function BackupDialog({ mode, onClose }: { mode: "export" | "restore"; onClose: () => void }) {
+  const [password, setPassword] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [repeat, setRepeat] = useState("");
   const { pending, error, run } = useAction();
   const exporting = mode === "export";
+  // The backup holds every key and password: prove presence, as for a key export.
+  const needsPassword = useLibrary((s) => s.vault?.has_password ?? true) && exporting;
   const save = () =>
     run(async () => {
       if (exporting) {
-        if (!(await ipc.backup.export(passphrase))) return;
+        const saved = await ipc.backup.export(needsPassword ? password : null, passphrase);
+        setPassword("");
+        if (!saved) return;
         notify("Backup saved.");
       } else {
         const count = await ipc.backup.restore(passphrase);
@@ -310,10 +315,11 @@ function BackupDialog({ mode, onClose }: { mode: "export" | "restore"; onClose: 
         submit={exporting ? "Choose location…" : "Choose file…"}
         pending={pending}
         error={error?.message}
-        disabled={!passphrase || (exporting && passphrase !== repeat)}
+        disabled={!passphrase || (exporting && passphrase !== repeat) || (needsPassword && !password)}
         onSubmit={save}
         onCancel={onClose}
       >
+        {needsPassword && <SecretField label="Master password" value={password} onChange={setPassword} />}
         <SecretField label="Backup passphrase" value={passphrase} onChange={setPassphrase} />
         {exporting && <SecretField label="Repeat backup passphrase" value={repeat} onChange={setRepeat} />}
       </FormBody>

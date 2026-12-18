@@ -60,6 +60,21 @@ test("a new device is accepted only after comparing the numbers", async () => {
   expect(calls).toHaveBeenCalledWith("pairing_decide", { accept: true });
 });
 
+test("adding a device needs the master password", async () => {
+  const calls = mockBackend({ sync_overview: OVERVIEW });
+  show();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Add a device…" }));
+  const dialog = await screen.findByRole("dialog", { name: "Add a device" });
+  const field = within(dialog).getByLabelText("Master password");
+  expect(field.getAttribute("type")).toBe("password");
+  expect(calls).not.toHaveBeenCalledWith("pairing_invite", expect.anything());
+  await user.type(field, "secret");
+  await user.click(within(dialog).getByRole("button", { name: "Continue" }));
+  expect(calls).toHaveBeenCalledWith("pairing_invite", { password: "secret" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add a device" })).toBeNull());
+});
+
 test("revoking explains its limits first", async () => {
   const calls = mockBackend({ sync_overview: OVERVIEW });
   show();
