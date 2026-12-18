@@ -2,8 +2,9 @@
 //! the UI shows about them.
 
 use std::{
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use enodia_core::{
@@ -11,7 +12,7 @@ use enodia_core::{
     domain::{Credential, Group, Host, Identity, KnownHost, RecordKind, Snippet, WorkspaceLayout},
 };
 use enodia_p2p::{Address, PairingHost, pairing_connect};
-use enodia_protocol::api::ServerInfo;
+use enodia_protocol::api::{RegisteredDevice, ServerInfo};
 use enodia_sync::{
     Conflict, DeviceIdentity, SyncEngine, SyncReport,
     pairing::{self, Channel, PairingCode, Request},
@@ -34,11 +35,16 @@ const SERVER_CONTEXT: &str = "enodia/setting/v1/sync_server";
 const REMOTE: &str = "server";
 /// Same as the life of a mailbox on the server.
 const CODE_LIFE: Duration = Duration::from_secs(600);
-/// Failed handshakes before an invitation without a server gives up.
-const ATTEMPTS: usize = 20;
 const HANDSHAKE: Duration = Duration::from_secs(15);
 const MIN_RETRY: Duration = Duration::from_secs(5);
 const MAX_RETRY: Duration = Duration::from_secs(300);
+/// A server that reports news faster than this, twice in a row, waits
+/// `MIN_RETRY` before the next sync.
+const QUICK_NEWS: Duration = Duration::from_secs(1);
+/// How long a device the server knows may stay outside the group. An
+/// invitation registers the new device on the server before the group hears
+/// of it, and the other devices learn about it at their next sync.
+const STRAY_GRACE: Duration = Duration::from_secs(30 * 60);
 
 pub(crate) struct SyncState {
     pub engine: SyncEngine,
@@ -48,6 +54,8 @@ pub(crate) struct SyncState {
     pairing: Mutex<Pairing>,
     /// One exchange with the server at a time.
     running: tokio::sync::Mutex<()>,
+    /// Active server devices outside the group, and when they were first seen.
+    strays: Mutex<HashMap<Uuid, Instant>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -173,6 +181,7 @@ impl SyncState {
             status: Mutex::default(),
             pairing: Mutex::default(),
             running: tokio::sync::Mutex::default(),
+            strays: Mutex::default(),
         }
     }
 
@@ -369,12 +378,24 @@ impl Client {
     }
 
     /// The devices decide who belongs to the group; the server follows. It
-    /// must know an author before it accepts their changes.
+    /// must know an author before it accepts their changes, and it must not
+    /// keep devices the group never admitted: a device could register others
+    /// before it was revoked and keep its access through them.
     async fn align_devices(&self, server: &ServerClient) -> Result<()> {
         let Some(status) = self.engine().status().await? else {
             return Ok(());
         };
         let known = server.devices().await?;
+        if !status.revoked {
+            let members: HashSet<Uuid> = status.members.iter().map(|m| m.device.id).collect();
+            let overdue = {
+                let mut strays = lock(&self.inner.sync.strays);
+                overdue_strays(&known, &members, &mut strays, Instant::now())
+            };
+            for id in overdue {
+                server.revoke(id).await?;
+            }
+        }
         for member in &status.members {
             let registered = known.iter().find(|d| d.id == member.device.id);
             match (registered, member.revoked) {
@@ -487,20 +508,15 @@ impl Client {
             let host = PairingHost::open(&code, config.port, relay).await?;
             let host = ClosePairing(Some((host, hold)));
             client.show_code(&cancel, host.address(), &code);
-            let mut attempts = 0;
+            // Anyone on the network can connect, but only the device with the
+            // code gets past the first message. Failures from others do not
+            // end the pairing; the life of the code bounds it.
             let (request, end) = loop {
                 let channel = host.accept().await?;
                 let end = channel.connection();
                 let shake = pairing::invite(&code, channel);
                 if let Ok(Ok(request)) = tokio::time::timeout(HANDSHAKE, shake).await {
                     break (request, end);
-                }
-                attempts += 1;
-                if attempts == ATTEMPTS {
-                    return Err(Error::new(
-                        ErrorCode::AuthenticationFailed,
-                        "Pairing failed. Start again with a new code.",
-                    ));
                 }
             };
             let request = match client.ask(&cancel, request).await {
@@ -678,6 +694,7 @@ impl Client {
         let mut events = self.events();
         tokio::spawn(async move {
             let mut retry = MIN_RETRY;
+            let mut quick = 0_u32;
             loop {
                 let Some(client) = upgrade(&weak) else { return };
                 let ready = client.inner.vault.is_unlocked()
@@ -696,10 +713,17 @@ impl Client {
                 let alive = match (result, server) {
                     (Some(Ok(())), Some(server)) => {
                         retry = MIN_RETRY;
+                        let started = Instant::now();
                         tokio::select! {
-                            alive = relevant(&mut events, true) => alive,
+                            alive = relevant(&mut events, true) => {
+                                quick = 0;
+                                alive
+                            }
                             waited = server.changed(cursor) => {
-                                if waited.is_err() {
+                                // A server that answers at once every time
+                                // would keep this device syncing nonstop.
+                                quick = if started.elapsed() < QUICK_NEWS { quick + 1 } else { 0 };
+                                if waited.is_err() || quick > 1 {
                                     tokio::time::sleep(MIN_RETRY).await;
                                 }
                                 true
@@ -724,6 +748,28 @@ impl Client {
             }
         });
     }
+}
+
+/// Active server devices outside the group that stayed so for `STRAY_GRACE`.
+/// `seen` remembers when each was first noticed and forgets the others.
+fn overdue_strays(
+    known: &[RegisteredDevice],
+    members: &HashSet<Uuid>,
+    seen: &mut HashMap<Uuid, Instant>,
+    now: Instant,
+) -> Vec<Uuid> {
+    let strays: HashSet<Uuid> = known
+        .iter()
+        .filter(|d| !d.revoked && !members.contains(&d.id))
+        .map(|d| d.id)
+        .collect();
+    seen.retain(|id, _| strays.contains(id));
+    let mut overdue: Vec<Uuid> = strays
+        .into_iter()
+        .filter(|id| now.saturating_duration_since(*seen.entry(*id).or_insert(now)) >= STRAY_GRACE)
+        .collect();
+    overdue.sort_unstable();
+    overdue
 }
 
 pub(crate) fn upgrade(weak: &Weak<Inner>) -> Option<Client> {
@@ -911,4 +957,39 @@ fn fields(kind: RecordKind, payload: Option<&Vec<u8>>) -> Vec<Field> {
         .filter(|(_, value)| !value.is_empty())
         .map(|(label, value)| Field { label, value })
         .collect()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn device(id: Uuid, revoked: bool) -> RegisteredDevice {
+        RegisteredDevice { id, revoked }
+    }
+
+    #[test]
+    fn server_devices_outside_the_group_are_revoked_after_a_grace() {
+        let (member, stray, gone) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let members = HashSet::from([member]);
+        let known = [
+            device(member, false),
+            device(stray, false),
+            device(gone, true),
+        ];
+        let mut seen = HashMap::new();
+        let start = Instant::now();
+        // An invitation in progress has time to reach the group.
+        assert!(overdue_strays(&known, &members, &mut seen, start).is_empty());
+        let almost = start + STRAY_GRACE - Duration::from_secs(1);
+        assert!(overdue_strays(&known, &members, &mut seen, almost).is_empty());
+        let later = start + STRAY_GRACE;
+        assert_eq!(overdue_strays(&known, &members, &mut seen, later), [stray]);
+        // Once it joined, it is forgotten; members and revoked ones never count.
+        let joined = HashSet::from([member, stray]);
+        assert!(overdue_strays(&known, &joined, &mut seen, later).is_empty());
+        assert!(seen.is_empty());
+        // Leaving and coming back starts a new grace.
+        assert!(overdue_strays(&known, &members, &mut seen, later).is_empty());
+    }
 }
