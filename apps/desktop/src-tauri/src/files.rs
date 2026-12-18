@@ -167,10 +167,11 @@ pub async fn identity_export(
 pub async fn backup_export(
     handle: AppHandle,
     app: State<'_, Client>,
+    password: Option<Zeroizing<String>>,
     passphrase: Zeroizing<String>,
 ) -> Result<bool> {
     app.touch();
-    let file = app.export_backup(passphrase).await?;
+    let file = app.export_backup(password, passphrase).await?;
     let Some(path) = pick_target(&handle, "Export backup", "enodia.backup.json").await else {
         return Ok(false);
     };

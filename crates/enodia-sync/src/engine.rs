@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::state::{DeviceIdentity, Member, RingKey, State, Welcome, check_name};
+use crate::state::{DeviceIdentity, LegacyState, Member, RingKey, State, Welcome, check_name};
 
 const STATE: &str = "sync_state";
 const STATE_CONTEXT: &str = "enodia/sync/state/v1";
@@ -22,9 +22,14 @@ const STATE_CONTEXT: &str = "enodia/sync/state/v1";
 /// forgets it, so the next log is never taken for this one.
 const OWN_LOG: &str = "self";
 const QUARANTINE: usize = 1000;
+/// Keys accepted from other devices. This device may create as many again,
+/// so that keys planted by another device never block a revocation.
 const EPOCHS: usize = 1024;
 
 type SealedKeys = Vec<(Uuid, Vec<u8>)>;
+
+#[cfg(test)]
+mod tests;
 
 /// Plaintext of an envelope.
 #[derive(Serialize, Deserialize)]
@@ -170,7 +175,20 @@ impl SyncEngine {
         let Some(sealed) = tx.setting(STATE).await? else {
             return Ok(None);
         };
-        from_bytes(&self.vault.open(STATE_CONTEXT, &sealed)?).map(Some)
+        let plain = Zeroizing::new(self.vault.open(STATE_CONTEXT, &sealed)?);
+        if let Ok(state) = from_bytes::<State>(&plain) {
+            return Ok(Some(state));
+        }
+        // Written by an earlier version: what was accepted is still in the log.
+        let mut state = State::from(from_bytes::<LegacyState>(&plain)?);
+        let ids: Vec<Uuid> = state.members.iter().map(|m| m.device.id).collect();
+        for id in ids {
+            if id != state.identity.id {
+                let last = tx.last_sequence(id).await?;
+                state.seen.insert(id, last);
+            }
+        }
+        Ok(Some(state))
     }
 
     async fn require(&self, tx: &mut SyncTx) -> Result<State> {
@@ -357,8 +375,15 @@ impl SyncEngine {
         mut version: VersionVector,
         epoch: Epoch,
     ) -> Result<VersionVector> {
-        state.sequence += 1;
         let me = state.identity.id;
+        // Never below what the history already holds for this device, so a
+        // new change always replaces it.
+        state.sequence = state
+            .sequence
+            .max(version.get(me))
+            .checked_add(1)
+            .filter(|next| *next < u64::MAX)
+            .ok_or_else(|| Error::internal("This device used all its sequence numbers."))?;
         version.set(me, state.sequence);
         let header = Header {
             op_id: Uuid::new_v4(),
@@ -498,16 +523,27 @@ impl SyncEngine {
         let Some(member) = state.member(header.device_id) else {
             return Ok(Outcome::Quarantined);
         };
-        if envelope.verify(&member.device.signing).is_err()
-            || member.revoked.is_some_and(|last| header.sequence > last)
-        {
+        if envelope.verify(&member.device.signing).is_err() {
             return Ok(Outcome::Rejected);
         }
+        let bound = member.revoked;
         if header.schema > SCHEMA {
             return Ok(Outcome::Quarantined);
         }
         if tx.knows(header.op_id).await? {
             return Ok(Outcome::Ignored);
+        }
+        let me = state.identity.id;
+        // Written after the revocation; only a concurrent revocation counts.
+        let late = bound.is_some_and(|last| header.sequence > last);
+        if bound.is_some() && !late && header.sequence <= state.seen(header.device_id) {
+            // A revoked device reusing a sequence whose entry was compacted.
+            return Ok(Outcome::Rejected);
+        }
+        if header.device_id != me && header.version.get(me) > state.sequence {
+            // Claims changes of this device that it never made. Real ones
+            // arrive with this device's own envelopes after a restore.
+            return Ok(Outcome::Quarantined);
         }
         if tx
             .operation_at(header.device_id, header.sequence)
@@ -529,11 +565,16 @@ impl SyncEngine {
         if content.is_control() != header.control {
             return Ok(Outcome::Rejected);
         }
-        if header.device_id == state.identity.id {
+        if late {
+            return self
+                .late_revocation(tx, state, header, content, report)
+                .await;
+        }
+        if header.device_id == me {
             // This profile was restored from an older copy.
             state.sequence = state.sequence.max(header.sequence);
         }
-        match content {
+        let outcome = match content {
             Content::Record { kind, id, payload } => {
                 let Some(kind) = RecordKind::parse(&kind) else {
                     return Ok(Outcome::Rejected);
@@ -541,14 +582,62 @@ impl SyncEngine {
                 if state.wire_id(id)? != header.entity_id {
                     return Ok(Outcome::Rejected);
                 }
-                self.merge(tx, header, kind, id, payload).await
+                self.merge(tx, header, kind, id, payload).await?
             }
             control => {
                 let outcome = self.apply_control(tx, state, header, control).await?;
                 report.members_changed |= matches!(outcome, Outcome::Applied);
-                Ok(outcome)
+                outcome
             }
+        };
+        if header.device_id != me
+            && matches!(
+                outcome,
+                Outcome::Applied | Outcome::Conflict | Outcome::Ignored
+            )
+        {
+            let seen = state.seen.entry(header.device_id).or_default();
+            *seen = (*seen).max(header.sequence);
         }
+        Ok(outcome)
+    }
+
+    /// A revoked device may still revoke the device that revoked it, if it
+    /// did so before it learned of its own revocation: revocation wins over
+    /// everything concurrent, so both end up revoked whatever the order of
+    /// arrival. Its key is not taken; nothing else it sent after its
+    /// revocation counts.
+    async fn late_revocation(
+        &self,
+        tx: &mut SyncTx,
+        state: &mut State,
+        header: &Header,
+        content: Content,
+        report: &mut IngestReport,
+    ) -> Result<Outcome> {
+        let Content::Revoke {
+            device,
+            last_sequence,
+            ..
+        } = content
+        else {
+            return Ok(Outcome::Rejected);
+        };
+        let concurrent = state
+            .revokers
+            .get(&header.device_id)
+            .is_some_and(|&(by, sequence)| by == device && last_sequence < sequence);
+        if !concurrent {
+            return Ok(Outcome::Rejected);
+        }
+        let revoked = self.exclude(tx, state, device, last_sequence).await?;
+        for id in revoked {
+            state
+                .revokers
+                .insert(id, (header.device_id, header.sequence));
+        }
+        report.members_changed = true;
+        Ok(Outcome::Applied)
     }
 
     async fn merge(
@@ -629,6 +718,11 @@ impl SyncEngine {
                 if device.validate().is_err() || check_name(&name).is_err() {
                     return Ok(Outcome::Rejected);
                 }
+                // Only epochs already known: this list must not announce new ones.
+                let epochs: Vec<Epoch> = epochs
+                    .into_iter()
+                    .filter(|epoch| state.knows_epoch(*epoch))
+                    .collect();
                 match state.member(device.id) {
                     Some(known) if known.device != device => return Ok(Outcome::Rejected),
                     Some(_) => {}
@@ -652,19 +746,35 @@ impl SyncEngine {
                 epoch,
                 keys,
             } => {
-                if state.member(device).is_none() {
+                if device == header.device_id {
+                    // No device revokes itself; its bound would be its own choice.
+                    return Ok(Outcome::Rejected);
+                }
+                if state.member(device).is_none() || !state.may_add_epoch(epoch) {
                     return Ok(Outcome::Quarantined);
                 }
-                self.exclude(tx, state, device, last_sequence).await?;
-                accept_keys(state, epoch, keys);
+                let revoked = self.exclude(tx, state, device, last_sequence).await?;
+                for id in revoked {
+                    state
+                        .revokers
+                        .insert(id, (header.device_id, header.sequence));
+                }
+                accept_keys(state, header.device_id, epoch, keys);
             }
-            Content::Grant { epoch, keys } => accept_keys(state, epoch, keys),
+            Content::Grant { epoch, keys } => {
+                if !state.may_add_epoch(epoch) {
+                    return Ok(Outcome::Quarantined);
+                }
+                accept_keys(state, header.device_id, epoch, keys);
+            }
             Content::Record { .. } => return Ok(Outcome::Rejected),
         }
         Ok(Outcome::Applied)
     }
 
-    /// Revokes a device and whatever it added after its last accepted change.
+    /// Revokes a device and whatever it added after its last accepted change,
+    /// and returns the devices whose bound changed. A lower bound replaces a
+    /// higher one.
     ///
     /// Changes already accepted here beyond that point would be refused by
     /// the others, so this device writes the current content as its own.
@@ -674,7 +784,8 @@ impl SyncEngine {
         state: &mut State,
         device: Uuid,
         last_sequence: u64,
-    ) -> Result<()> {
+    ) -> Result<Vec<Uuid>> {
+        let mut changed = Vec::new();
         let mut pending = vec![(device, last_sequence)];
         while let Some((id, last)) = pending.pop() {
             let Some(member) = state.members.iter_mut().find(|m| m.device.id == id) else {
@@ -684,6 +795,7 @@ impl SyncEngine {
                 continue;
             }
             member.revoked = Some(last);
+            changed.push(id);
             pending.extend(
                 state
                     .members
@@ -692,7 +804,7 @@ impl SyncEngine {
                     .map(|m| (m.device.id, 0)),
             );
             if state.is_revoked() {
-                return Ok(());
+                return Ok(changed);
             }
             for record_id in tx.record_ids().await? {
                 let Some(record) = tx.record(record_id).await? else {
@@ -706,7 +818,7 @@ impl SyncEngine {
                 }
             }
         }
-        Ok(())
+        Ok(changed)
     }
 
     /// Keeps two promises: every member has the keys this device is
@@ -827,11 +939,14 @@ impl SyncEngine {
         let member = state
             .member(device)
             .ok_or_else(|| Error::not_found("Device"))?;
-        if member.revoked.is_some() {
+        let bound = member.revoked;
+        let last_sequence = self.last_accepted(&mut tx, &state, device).await?;
+        // Revoking again lowers a bound that another device set too high.
+        if bound.is_some_and(|known| known <= last_sequence) {
             return Ok(());
         }
-        let last_sequence = self.last_accepted(&mut tx, device).await?;
-        self.exclude(&mut tx, &mut state, device, last_sequence)
+        let revoked = self
+            .exclude(&mut tx, &mut state, device, last_sequence)
             .await?;
         let epoch = new_epoch(&mut state)?;
         let key = state.current()?.key.clone();
@@ -851,18 +966,17 @@ impl SyncEngine {
             keys,
         };
         self.author_control(&mut tx, &mut state, &content).await?;
+        for id in revoked {
+            state.revokers.insert(id, (me, state.sequence));
+        }
         self.save(&mut tx, &state).await?;
         tx.commit().await
     }
 
-    async fn last_accepted(&self, tx: &mut SyncTx, device: Uuid) -> Result<u64> {
-        let mut last = tx.last_sequence(device).await?;
-        for id in tx.record_ids().await? {
-            if let Some(record) = tx.record(id).await? {
-                last = last.max(version(record.version.as_deref())?.get(device));
-            }
-        }
-        Ok(last)
+    /// The last sequence this device accepted from `device`. Record versions
+    /// are not used: any member can write a high number there.
+    async fn last_accepted(&self, tx: &mut SyncTx, state: &State, device: Uuid) -> Result<u64> {
+        Ok(state.seen(device).max(tx.last_sequence(device).await?))
     }
 
     pub async fn conflicts(&self) -> Result<Vec<Conflict>> {
@@ -984,7 +1098,7 @@ impl SyncEngine {
 }
 
 fn new_epoch(state: &mut State) -> Result<Epoch> {
-    if state.ring.len() >= EPOCHS {
+    if state.ring.len() >= 2 * EPOCHS {
         return Err(Error::new(
             ErrorCode::LimitExceeded,
             "This group changed its keys too many times. Set up sync again.",
@@ -1008,7 +1122,10 @@ fn new_epoch(state: &mut State) -> Result<Epoch> {
     Ok(epoch)
 }
 
-fn accept_keys(state: &mut State, epoch: Epoch, keys: SealedKeys) {
+/// The caller checked that the epoch may be added. Its author knows the key,
+/// so a revoked author makes the key exposed.
+fn accept_keys(state: &mut State, author: Uuid, epoch: Epoch, keys: SealedKeys) {
+    state.grants.insert((epoch, author));
     for (id, sealed) in keys {
         if state.member(id).is_none() {
             continue;

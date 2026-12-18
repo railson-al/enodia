@@ -6,8 +6,8 @@ mod common;
 use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use common::{
-    PASSWORD, connect, draft, failure, names, open, pair, pairing, profile, run, save_host, secret,
-    settled,
+    MASTER, PASSWORD, connect, draft, failure, names, open, pair, pairing, profile, run, save_host,
+    secret, settled,
 };
 use enodia_client::{Client, OpenRequest, PairingState, SessionSource};
 use enodia_core::{
@@ -213,7 +213,20 @@ async fn pairing_codes_are_single_use_and_need_approval() {
     let b = profile(right.path()).await;
     server.first_device(&a, "A").await;
 
-    a.pairing_invite().await.unwrap();
+    // Letting a device in needs the master password, like a key export.
+    for wrong in [None, Some(secret("not it"))] {
+        let error = a.pairing_invite(wrong).await.unwrap_err();
+        assert!(
+            matches!(
+                error.code,
+                ErrorCode::InvalidInput | ErrorCode::WrongPassword
+            ),
+            "{error:?}"
+        );
+        assert!(matches!(a.pairing(), PairingState::Idle));
+    }
+
+    a.pairing_invite(Some(secret(MASTER))).await.unwrap();
     let PairingState::Waiting { address, code } =
         pairing(&a, |s| matches!(s, PairingState::Waiting { .. })).await
     else {
@@ -240,7 +253,7 @@ async fn pairing_codes_are_single_use_and_need_approval() {
     b.pairing_cancel();
 
     // Cancelled before use.
-    a.pairing_invite().await.unwrap();
+    a.pairing_invite(Some(secret(MASTER))).await.unwrap();
     let PairingState::Waiting { code, .. } =
         pairing(&a, |s| matches!(s, PairingState::Waiting { .. })).await
     else {

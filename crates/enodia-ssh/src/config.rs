@@ -18,6 +18,10 @@ const MAX_FILES: usize = 64;
 const MAX_DEPTH: usize = 8;
 const MAX_HOSTS: usize = 2_000;
 const MAX_WARNINGS: usize = 200;
+/// Longest host pattern or alias, as for a host name.
+const MAX_PATTERN: usize = 255;
+/// Matching steps for the whole import, so a crafted file cannot hang it.
+const MAX_MATCH_WORK: u64 = 200_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ImportedHost {
@@ -53,6 +57,8 @@ struct Block {
 
 struct Parser<'a> {
     home: &'a Path,
+    /// The file the user chose, for warnings about the whole import.
+    root: PathBuf,
     follow_includes: bool,
     files: usize,
     open: Vec<PathBuf>,
@@ -64,6 +70,7 @@ struct Parser<'a> {
 pub fn parse(path: &Path, home: &Path, follow_includes: bool) -> Result<Import> {
     let mut parser = Parser {
         home,
+        root: path.to_owned(),
         follow_includes,
         files: 0,
         open: Vec::new(),
@@ -155,8 +162,20 @@ impl Parser<'_> {
             match keyword.as_str() {
                 "host" => {
                     (in_match, at_top) = (false, false);
+                    let count = arguments.len();
+                    let patterns: Vec<String> = arguments
+                        .into_iter()
+                        .filter(|p| p.len() <= MAX_PATTERN)
+                        .collect();
+                    if patterns.len() < count {
+                        self.warn(
+                            path,
+                            number,
+                            "Host names longer than 255 characters were skipped.",
+                        );
+                    }
                     self.blocks.push(Block {
-                        patterns: arguments,
+                        patterns,
                         options: Vec::new(),
                     });
                 }
@@ -245,11 +264,28 @@ impl Parser<'_> {
             .take(MAX_HOSTS)
             .cloned()
             .collect();
-        self.out.hosts = aliases.iter().map(|alias| self.resolve(alias)).collect();
+        let mut work = MAX_MATCH_WORK;
+        let mut hosts = Vec::with_capacity(aliases.len());
+        for alias in &aliases {
+            match self.resolve(alias, &mut work) {
+                Some(host) => hosts.push(host),
+                None => {
+                    let root = self.root.clone();
+                    self.warn(
+                        &root,
+                        0,
+                        "This configuration is too complex. Some hosts were skipped.",
+                    );
+                    break;
+                }
+            }
+        }
+        self.out.hosts = hosts;
         self.out
     }
 
-    fn resolve(&self, alias: &str) -> ImportedHost {
+    /// `None` once `work` runs out.
+    fn resolve(&self, alias: &str, work: &mut u64) -> Option<ImportedHost> {
         let mut host = ImportedHost {
             alias: alias.to_owned(),
             address: alias.to_owned(),
@@ -259,7 +295,10 @@ impl Parser<'_> {
             unsupported: Vec::new(),
         };
         let mut set = HashSet::new();
-        for block in self.blocks.iter().filter(|b| applies(&b.patterns, alias)) {
+        for block in &self.blocks {
+            if !applies(&block.patterns, alias, work)? {
+                continue;
+            }
             for (keyword, value) in &block.options {
                 // OpenSSH keeps the first value it finds.
                 if !set.insert(keyword.as_str()) {
@@ -295,7 +334,7 @@ impl Parser<'_> {
                 }
             }
         }
-        host
+        Some(host)
     }
 }
 
@@ -346,20 +385,35 @@ fn expand(value: &str, tokens: &[(char, &str)]) -> Option<String> {
     Some(out)
 }
 
-fn applies(patterns: &[String], alias: &str) -> bool {
+/// Whether a `Host` line applies to `alias`. `None` once `work` runs out.
+fn applies(patterns: &[String], alias: &str, work: &mut u64) -> Option<bool> {
     let mut matched = false;
     for pattern in patterns {
-        match pattern.strip_prefix('!') {
-            Some(negated) if wildcard(negated, alias) => return false,
-            Some(_) => {}
-            None => matched |= wildcard(pattern, alias),
+        let (negated, pattern) = match pattern.strip_prefix('!') {
+            Some(rest) => (true, rest),
+            None => (false, pattern.as_str()),
+        };
+        let cost = if pattern.contains(['*', '?']) {
+            (pattern.len() as u64 + 1) * (alias.len() as u64 + 1)
+        } else {
+            // A plain comparison, which stops at the first difference.
+            1
+        };
+        *work = work.checked_sub(cost)?;
+        let hit = wildcard(pattern, alias);
+        if negated && hit {
+            return Some(false);
         }
+        matched |= !negated && hit;
     }
-    matched
+    Some(matched)
 }
 
 /// `*` and `?` matching in linear space, without backtracking blow-ups.
 fn wildcard(pattern: &str, text: &str) -> bool {
+    if !pattern.contains(['*', '?']) {
+        return pattern == text;
+    }
     let text: Vec<char> = text.chars().collect();
     let mut reachable = vec![false; text.len() + 1];
     if let Some(first) = reachable.first_mut() {
@@ -373,13 +427,17 @@ fn wildcard(pattern: &str, text: &str) -> bool {
                 *cell = any;
             }
         } else {
-            let matches = text.iter().map(|c| p == '?' || *c == p);
-            let next: Vec<bool> = reachable
-                .iter()
-                .zip(matches)
-                .map(|(r, m)| *r && m)
-                .collect();
-            reachable = std::iter::once(false).chain(next).collect();
+            // From the end, so each cell still reads the previous row.
+            for index in (1..reachable.len()).rev() {
+                let step = text.get(index - 1).is_some_and(|c| p == '?' || *c == p);
+                let before = reachable.get(index - 1).copied().unwrap_or(false);
+                if let Some(cell) = reachable.get_mut(index) {
+                    *cell = before && step;
+                }
+            }
+            if let Some(first) = reachable.first_mut() {
+                *first = false;
+            }
         }
     }
     reachable.last().copied().unwrap_or(false)
@@ -507,6 +565,38 @@ mod tests {
         assert_eq!(error.code, ErrorCode::LimitExceeded);
         assert!(!wildcard(&"*a".repeat(60), &"a".repeat(59)));
         assert!(wildcard("*.ex?mple", "web.example"));
+    }
+
+    #[test]
+    fn long_or_numerous_patterns_cannot_hang_the_import() {
+        let long = "a".repeat(MAX_PATTERN + 1);
+        let out = import(
+            &[("config", &format!("Host {long} short\n Port 2\n"))],
+            false,
+        );
+        let names: Vec<_> = out.hosts.iter().map(|h| h.alias.as_str()).collect();
+        assert_eq!(names, ["short"]);
+        assert_eq!(out.hosts[0].port, 2);
+        assert_eq!(out.warnings.len(), 1);
+
+        // Every alias against every wildcard: the budget stops it in time.
+        let wild = format!("{}*", "a?".repeat(120));
+        let mut text = String::new();
+        for index in 0..MAX_HOSTS {
+            text.push_str(&format!("Host {}{index}\n", "a".repeat(240)));
+        }
+        for _ in 0..200 {
+            text.push_str(&format!("Host {wild} !{wild}\n User x\n"));
+        }
+        let started = std::time::Instant::now();
+        let out = import(&[("config", &text)], false);
+        assert!(started.elapsed() < std::time::Duration::from_secs(30));
+        assert!(out.hosts.len() < MAX_HOSTS);
+        assert!(
+            out.warnings
+                .iter()
+                .any(|w| w.message.contains("too complex"))
+        );
     }
 
     #[test]

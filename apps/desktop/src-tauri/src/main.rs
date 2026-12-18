@@ -72,6 +72,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             clipboard::clipboard_read,
             commands::vault_status,
+            commands::user_activity,
             commands::vault_create,
             commands::vault_unlock,
             commands::vault_lock,

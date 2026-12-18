@@ -24,8 +24,15 @@ struct Entry {
 }
 
 impl Client {
-    /// Encrypted copy of the library under its own passphrase.
-    pub async fn export_backup(&self, passphrase: Zeroizing<String>) -> Result<Vec<u8>> {
+    /// Encrypted copy of the library under its own passphrase. It holds every
+    /// key and password, so the user proves presence first, as for a key
+    /// export.
+    pub async fn export_backup(
+        &self,
+        password: Option<Zeroizing<String>>,
+        passphrase: Zeroizing<String>,
+    ) -> Result<Vec<u8>> {
+        self.reauthenticate(password).await?;
         let mut records = Vec::new();
         for kind in RecordKind::ALL {
             for record in self.inner.repo.list(kind).await? {

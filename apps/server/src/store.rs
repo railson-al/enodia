@@ -28,6 +28,66 @@ const DATABASE: &str = "server.db";
 const SETUP: &str = "setup-token";
 pub const TOKEN_LIFE: Duration = Duration::from_secs(3600);
 const TOKENS_PER_DEVICE: i64 = 8;
+/// Set once every log row written before the `control` column is classified.
+const CONTROL_CLASSIFIED: &str = "log_control_classified";
+
+/// What a registered device may still do at the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Active,
+    /// Revoked by another device that is still active. It may sign in only to
+    /// revoke that device back, so a mutual revocation leaves both revoked.
+    Contest {
+        revoker: Uuid,
+    },
+}
+
+/// A device as the operator sees it.
+pub struct DeviceRecord {
+    pub id: Uuid,
+    pub revoked: bool,
+    pub added_by: Option<Uuid>,
+    pub revoked_by: Option<Uuid>,
+}
+
+/// Decides [`Access`]. A device revoked by itself or by the operator has
+/// none. One revoked by another device may contest while that device is
+/// active, unless the device that registered it was revoked: a device that
+/// a revoked device registered must not outlive it by striking back.
+const ACCESS: &str = "
+    SELECT d.revoked, d.revoked_by,
+           COALESCE(r.revoked = 0, 0) AS revoker_active,
+           (d.added_by IS NULL OR COALESCE(a.revoked = 0, 0)) AS adder_active
+    FROM devices d
+    LEFT JOIN devices r ON r.id = d.revoked_by
+    LEFT JOIN devices a ON a.id = d.added_by
+    WHERE d.id = ?";
+
+async fn access<'e>(executor: impl sqlx::SqliteExecutor<'e>, id: Uuid) -> Result<Option<Access>> {
+    let Some(row) = sqlx::query(ACCESS)
+        .bind(id.as_bytes().as_slice())
+        .fetch_optional(executor)
+        .await
+        .map_err(db)?
+    else {
+        return Ok(None);
+    };
+    if !row.try_get::<bool, _>("revoked").map_err(db)? {
+        return Ok(Some(Access::Active));
+    }
+    let revoker = optional_id(row.try_get("revoked_by").map_err(db)?)?;
+    let contest = row.try_get::<bool, _>("revoker_active").map_err(db)?
+        && row.try_get::<bool, _>("adder_active").map_err(db)?;
+    Ok(revoker
+        .filter(|revoker| contest && *revoker != id)
+        .map(|revoker| Access::Contest { revoker }))
+}
+
+fn optional_id(bytes: Option<Vec<u8>>) -> Result<Option<Uuid>> {
+    bytes
+        .map(|bytes| Uuid::from_slice(&bytes).map_err(|_| unreadable()))
+        .transpose()
+}
 
 #[derive(Clone)]
 pub struct ServerStore {
@@ -129,6 +189,7 @@ impl ServerStore {
             .fetch_one(&pool)
             .await
             .map_err(db)?;
+        classify_control(&pool).await?;
         let used: i64 = sqlx::query_scalar("SELECT COALESCE(SUM(LENGTH(envelope)), 0) FROM log")
             .fetch_one(&pool)
             .await
@@ -189,18 +250,19 @@ impl ServerStore {
                 "This setup token is not valid or was already used.",
             ));
         }
-        self.insert_device(device).await?;
+        self.insert_device(device, None).await?;
         std::fs::remove_file(self.directory.join(SETUP)).map_err(io)
     }
 
     // Devices
 
-    pub async fn add_device(&self, device: &Device) -> Result<()> {
+    /// Registers a device on behalf of `by`, which is remembered.
+    pub async fn add_device(&self, device: &Device, by: Uuid) -> Result<()> {
         let _writer = self.used.lock().await;
-        self.insert_device(device).await
+        self.insert_device(device, Some(by)).await
     }
 
-    async fn insert_device(&self, device: &Device) -> Result<()> {
+    async fn insert_device(&self, device: &Device, added_by: Option<Uuid>) -> Result<()> {
         device.validate()?;
         let row = sqlx::query("SELECT keys, revoked FROM devices WHERE id = ?")
             .bind(device.id.as_bytes().as_slice())
@@ -228,9 +290,10 @@ impl ServerStore {
                 "This server has too many devices.",
             ));
         }
-        sqlx::query("INSERT INTO devices (id, keys) VALUES (?, ?)")
+        sqlx::query("INSERT INTO devices (id, keys, added_by) VALUES (?, ?, ?)")
             .bind(device.id.as_bytes().as_slice())
             .bind(keys)
+            .bind(added_by.map(|id| id.as_bytes().to_vec()))
             .execute(&self.pool)
             .await
             .map_err(db)?;
@@ -258,6 +321,33 @@ impl ServerStore {
             .and_then(|(device, revoked)| (!revoked).then_some(device)))
     }
 
+    /// Keys of a device that may sign in, and what it may do.
+    pub async fn sign_in_device(&self, id: Uuid) -> Result<Option<(Device, Access)>> {
+        let Some(access) = access(&self.pool, id).await? else {
+            return Ok(None);
+        };
+        Ok(self.device(id).await?.map(|(device, _)| (device, access)))
+    }
+
+    /// Every device with who registered and who revoked it.
+    pub async fn device_records(&self) -> Result<Vec<DeviceRecord>> {
+        sqlx::query("SELECT id, revoked, added_by, revoked_by FROM devices ORDER BY rowid")
+            .fetch_all(&self.pool)
+            .await
+            .map_err(db)?
+            .iter()
+            .map(|row| {
+                Ok(DeviceRecord {
+                    id: Uuid::from_slice(row.try_get("id").map_err(db)?)
+                        .map_err(|_| unreadable())?,
+                    revoked: row.try_get("revoked").map_err(db)?,
+                    added_by: optional_id(row.try_get("added_by").map_err(db)?)?,
+                    revoked_by: optional_id(row.try_get("revoked_by").map_err(db)?)?,
+                })
+            })
+            .collect()
+    }
+
     pub async fn devices(&self) -> Result<Vec<RegisteredDevice>> {
         sqlx::query("SELECT id, revoked FROM devices ORDER BY rowid")
             .fetch_all(&self.pool)
@@ -274,17 +364,24 @@ impl ServerStore {
             .collect()
     }
 
-    pub async fn revoke(&self, id: Uuid) -> Result<()> {
+    /// Revokes a device for good. `by` is the device that asked, or `None`
+    /// for the operator. The first revocation is the one remembered.
+    pub async fn revoke(&self, id: Uuid, by: Option<Uuid>) -> Result<()> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        let changed = sqlx::query("UPDATE devices SET revoked = 1 WHERE id = ?")
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?)")
+            .bind(id.as_bytes().as_slice())
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db)?;
+        if !exists {
+            return Err(Error::not_found("Device"));
+        }
+        sqlx::query("UPDATE devices SET revoked = 1, revoked_by = ? WHERE id = ? AND revoked = 0")
+            .bind(by.map(|by| by.as_bytes().to_vec()))
             .bind(id.as_bytes().as_slice())
             .execute(&mut *tx)
             .await
-            .map_err(db)?
-            .rows_affected();
-        if changed == 0 {
-            return Err(Error::not_found("Device"));
-        }
+            .map_err(db)?;
         sqlx::query("DELETE FROM tokens WHERE device_id = ?")
             .bind(id.as_bytes().as_slice())
             .execute(&mut *tx)
@@ -299,14 +396,7 @@ impl ServerStore {
         let token = random_secret()?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
         // Checked inside the transaction, so a revocation cannot slip in.
-        let active: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM devices WHERE id = ? AND revoked = 0)",
-        )
-        .bind(device.as_bytes().as_slice())
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(db)?;
-        if !active {
+        if access(&mut *tx, device).await?.is_none() {
             return Err(Error::new(
                 ErrorCode::AuthenticationFailed,
                 "This device is not registered.",
@@ -334,18 +424,19 @@ impl ServerStore {
         Ok(token)
     }
 
-    pub async fn token_device(&self, token: &str) -> Result<Option<Uuid>> {
-        let id: Option<Vec<u8>> = sqlx::query_scalar(
-            "SELECT device_id FROM tokens JOIN devices ON devices.id = device_id
-             WHERE hash = ? AND expires_at > ? AND revoked = 0",
-        )
-        .bind(hash(token))
-        .bind(now())
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(db)?;
-        id.map(|id| Uuid::from_slice(&id).map_err(|_| unreadable()))
-            .transpose()
+    /// The device behind a token, and what it may do now.
+    pub async fn token_device(&self, token: &str) -> Result<Option<(Uuid, Access)>> {
+        let id: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT device_id FROM tokens WHERE hash = ? AND expires_at > ?")
+                .bind(hash(token))
+                .bind(now())
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db)?;
+        let Some(id) = optional_id(id)? else {
+            return Ok(None);
+        };
+        Ok(access(&self.pool, id).await?.map(|access| (id, access)))
     }
 
     // Log
@@ -408,16 +499,21 @@ impl ServerStore {
                 "Too many changes in one request.",
             ));
         }
+        let mut accepted = Vec::with_capacity(envelopes.len());
         for envelope in envelopes {
             let author = self.device(envelope.header.device_id).await?;
-            let (author, _) =
+            let (author, revoked) =
                 author.ok_or_else(|| Error::invalid("A change comes from an unknown device."))?;
             envelope.verify(&author.signing)?;
+            // A revoked device must not feed changes through the server, not
+            // even through another device. Devices may still send its older
+            // changes again, so they are dropped rather than refused.
+            accepted.push(!revoked);
         }
         let mut used = self.used.lock().await;
         let mut total = *used;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
-        for envelope in envelopes {
+        for (envelope, _) in envelopes.iter().zip(accepted).filter(|(_, ok)| *ok) {
             let header = &envelope.header;
             let taken: bool = sqlx::query_scalar(
                 "SELECT EXISTS (SELECT 1 FROM log WHERE op_id = ?1 OR (device_id = ?2 AND sequence = ?3))",
@@ -432,8 +528,11 @@ impl ServerStore {
                 continue;
             }
             if !header.control {
+                // Control envelopes are never compacted, and never make a
+                // record obsolete, whatever entity id they carry.
                 let rows = sqlx::query(
-                    "SELECT position, version, LENGTH(envelope) AS size FROM log WHERE entity_id = ?",
+                    "SELECT position, version, LENGTH(envelope) AS size FROM log
+                     WHERE entity_id = ? AND control = 0",
                 )
                 .bind(header.entity_id.as_bytes().as_slice())
                 .fetch_all(&mut *tx)
@@ -467,8 +566,8 @@ impl ServerStore {
                 ));
             }
             sqlx::query(
-                "INSERT INTO log (op_id, entity_id, device_id, sequence, version, envelope)
-                 VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO log (op_id, entity_id, device_id, sequence, version, envelope, control)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(header.op_id.as_bytes().as_slice())
             .bind(header.entity_id.as_bytes().as_slice())
@@ -476,6 +575,7 @@ impl ServerStore {
             .bind(signed(header.sequence)?)
             .bind(to_bytes(&header.version)?)
             .bind(bytes)
+            .bind(header.control)
             .execute(&mut *tx)
             .await
             .map_err(db)?;
@@ -485,6 +585,46 @@ impl ServerStore {
         self.head.send_replace(self.read_head().await?);
         Ok(())
     }
+}
+
+/// Marks the control envelopes stored before the log had a `control` column,
+/// once. Only headers are read; the server still opens nothing.
+async fn classify_control(pool: &SqlitePool) -> Result<()> {
+    let done: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM meta WHERE name = ?)")
+        .bind(CONTROL_CLASSIFIED)
+        .fetch_one(pool)
+        .await
+        .map_err(db)?;
+    if done {
+        return Ok(());
+    }
+    let mut control = Vec::new();
+    let mut rows = sqlx::query("SELECT position, envelope FROM log").fetch(pool);
+    while let Some(row) = futures_util::TryStreamExt::try_next(&mut rows)
+        .await
+        .map_err(db)?
+    {
+        let envelope: Vec<u8> = row.try_get("envelope").map_err(db)?;
+        // An entry that cannot be read stays as it was.
+        if from_bytes::<Envelope>(&envelope).is_ok_and(|envelope| envelope.header.control) {
+            control.push(row.try_get::<i64, _>("position").map_err(db)?);
+        }
+    }
+    drop(rows);
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+    for position in control {
+        sqlx::query("UPDATE log SET control = 1 WHERE position = ?")
+            .bind(position)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+    }
+    sqlx::query("INSERT INTO meta (name, value) VALUES (?, x'01')")
+        .bind(CONTROL_CLASSIFIED)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    tx.commit().await.map_err(db)
 }
 
 async fn snapshot(pool: &SqlitePool, target: &Path, replace: bool) -> Result<()> {
@@ -503,4 +643,83 @@ async fn snapshot(pool: &SqlitePool, target: &Path, replace: bool) -> Result<()>
         .await
         .map_err(db)?;
     restrict(target, 0o600)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use ed25519_dalek::SigningKey;
+    use enodia_protocol::{Epoch, Header, SCHEMA};
+
+    use super::*;
+
+    fn envelope(key: &SigningKey, device: Uuid, sequence: u64, control: bool) -> Envelope {
+        let mut version = VersionVector::default();
+        version.set(device, sequence);
+        let header = Header {
+            op_id: Uuid::new_v4(),
+            entity_id: Uuid::from_u128(7),
+            control,
+            device_id: device,
+            sequence,
+            version,
+            epoch: Epoch {
+                number: 1,
+                id: Uuid::from_u128(1),
+            },
+            schema: SCHEMA,
+        };
+        Envelope::sign(header, vec![1; 10], key).unwrap()
+    }
+
+    /// A log written by the previous version keeps its control envelopes.
+    #[tokio::test]
+    async fn upgrading_classifies_the_control_envelopes_already_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = SigningKey::from_bytes(&[1; 32]);
+        let device = Device {
+            id: Uuid::from_u128(1),
+            signing: key.verifying_key().to_bytes(),
+            exchange: [1; 32],
+        };
+        let control = envelope(&key, device.id, 1, true);
+        {
+            let options = SqliteConnectOptions::new()
+                .filename(dir.path().join(DATABASE))
+                .create_if_missing(true);
+            let pool = SqlitePool::connect_with(options).await.unwrap();
+            MIGRATOR.run_to(1, &pool).await.unwrap();
+            sqlx::query("INSERT INTO devices (id, keys) VALUES (?, ?)")
+                .bind(device.id.as_bytes().as_slice())
+                .bind(to_bytes(&device).unwrap())
+                .execute(&pool)
+                .await
+                .unwrap();
+            let header = &control.header;
+            sqlx::query(
+                "INSERT INTO log (op_id, entity_id, device_id, sequence, version, envelope)
+                 VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            .bind(header.op_id.as_bytes().as_slice())
+            .bind(header.entity_id.as_bytes().as_slice())
+            .bind(device.id.as_bytes().as_slice())
+            .bind(1_i64)
+            .bind(to_bytes(&header.version).unwrap())
+            .bind(to_bytes(&control).unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+            pool.close().await;
+        }
+
+        let store = ServerStore::open(dir.path()).await.unwrap();
+        let record = envelope(&key, device.id, 2, false);
+        store
+            .push(std::slice::from_ref(&record), u64::MAX)
+            .await
+            .unwrap();
+        assert_eq!(store.pull(0).await.unwrap().envelopes, [control, record]);
+        let records = store.device_records().await.unwrap();
+        assert_eq!((records[0].added_by, records[0].revoked_by), (None, None));
+    }
 }

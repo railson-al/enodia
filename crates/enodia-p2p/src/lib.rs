@@ -10,6 +10,7 @@
 
 mod address;
 mod endpoint;
+mod gate;
 mod node;
 mod pairing;
 mod wire;

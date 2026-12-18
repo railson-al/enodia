@@ -12,7 +12,7 @@ import { useWorkspace } from "@/stores/workspace";
 import type { Device, EnodiaError, ManagedSession, ServerStatus } from "@/types";
 import { Conflicts } from "./Conflicts";
 import { Direct } from "./Direct";
-import { DirectDialog, JoinDialog, PairingDialog, SetupDialog } from "./PairingDialogs";
+import { DirectDialog, InviteDialog, JoinDialog, PairingDialog, SetupDialog } from "./PairingDialogs";
 
 const failed = (error: unknown) => notify(toError(error).message, "error");
 
@@ -168,6 +168,9 @@ function Feature({ on, title, text }: { on: boolean; title: string; text: string
 }
 
 function Devices({ devices, canChange, canAdd }: { devices: Device[]; canChange: boolean; canAdd: boolean }) {
+  const needsPassword = useLibrary((s) => s.vault?.has_password ?? true);
+  const [inviting, setInviting] = useState(false);
+  const invite = () => (needsPassword ? setInviting(true) : void ipc.pairing.invite(null).catch(failed));
   const revoke = async (device: Device) => {
     const ok = await confirm({
       title: `Revoke ${device.name}?`,
@@ -195,9 +198,10 @@ function Devices({ devices, canChange, canAdd }: { devices: Device[]; canChange:
       </ul>
       {canChange && canAdd && (
         <div>
-          <Button onClick={() => void ipc.pairing.invite().catch(failed)}>Add a device…</Button>
+          <Button onClick={invite}>Add a device…</Button>
         </div>
       )}
+      {inviting && <InviteDialog onClose={() => setInviting(false)} />}
     </Section>
   );
 }

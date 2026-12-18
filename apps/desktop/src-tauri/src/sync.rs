@@ -86,9 +86,9 @@ pub fn pairing_state(app: App<'_>) -> PairingState {
 }
 
 #[tauri::command]
-pub async fn pairing_invite(app: App<'_>) -> Result<()> {
+pub async fn pairing_invite(app: App<'_>, password: Option<Zeroizing<String>>) -> Result<()> {
     app.touch();
-    app.pairing_invite().await
+    app.pairing_invite(password).await
 }
 
 #[tauri::command]

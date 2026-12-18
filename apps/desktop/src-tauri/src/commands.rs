@@ -231,6 +231,12 @@ pub async fn tmux_end(app: App<'_>, host_id: Uuid, name: String) -> Result<()> {
     app.end_tmux_session(host_id, &name).await
 }
 
+/// The user pressed a key, pasted or clicked. Postpones the automatic lock.
+#[tauri::command]
+pub fn user_activity(app: App<'_>) {
+    app.touch();
+}
+
 /// Asked by the monitor while it is visible, so it is not user activity.
 #[tauri::command]
 pub async fn host_metrics(app: App<'_>, host_id: Uuid) -> Result<HostMetrics> {

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ed25519_dalek::SigningKey;
 use enodia_core::{Error, Result};
@@ -97,8 +97,37 @@ pub(crate) struct State {
     pub sequence: u64,
     pub members: Vec<Member>,
     pub ring: Vec<RingKey>,
-    /// Who received which key.
+    /// Who received which key. The author of a key is listed too.
     pub grants: BTreeSet<(Epoch, Uuid)>,
+    /// Highest sequence accepted from each other device. Unlike the log, it
+    /// is never compacted, so an old sequence cannot be used twice.
+    pub seen: BTreeMap<Uuid, u64>,
+    /// Author and sequence of the change that revoked each device here.
+    pub revokers: BTreeMap<Uuid, (Uuid, u64)>,
+}
+
+/// Layout written before `seen` and `revokers` existed.
+#[derive(Deserialize)]
+pub(crate) struct LegacyState {
+    identity: DeviceIdentity,
+    sequence: u64,
+    members: Vec<Member>,
+    ring: Vec<RingKey>,
+    grants: BTreeSet<(Epoch, Uuid)>,
+}
+
+impl From<LegacyState> for State {
+    fn from(old: LegacyState) -> Self {
+        Self {
+            identity: old.identity,
+            sequence: old.sequence,
+            members: old.members,
+            ring: old.ring,
+            grants: old.grants,
+            seen: BTreeMap::new(),
+            revokers: BTreeMap::new(),
+        }
+    }
 }
 
 impl State {
@@ -122,6 +151,8 @@ impl State {
             }],
             grants: BTreeSet::from([(epoch, me)]),
             sequence: 0,
+            seen: BTreeMap::new(),
+            revokers: BTreeMap::new(),
             identity,
         })
     }
@@ -153,6 +184,8 @@ impl State {
             members: welcome.members,
             ring,
             sequence: 0,
+            seen: BTreeMap::new(),
+            revokers: BTreeMap::new(),
             identity,
         })
     }
@@ -184,6 +217,32 @@ impl State {
             .iter()
             .min_by_key(|k| k.epoch)
             .ok_or_else(|| Error::internal("This device has no sync key."))
+    }
+
+    /// Highest sequence accepted from `device`.
+    pub fn seen(&self, device: Uuid) -> u64 {
+        self.seen.get(&device).copied().unwrap_or(0)
+    }
+
+    /// Whether this epoch was received, created or announced to someone.
+    pub fn knows_epoch(&self, epoch: Epoch) -> bool {
+        self.ring.iter().any(|k| k.epoch == epoch) || self.grants.iter().any(|(e, _)| *e == epoch)
+    }
+
+    /// A new epoch comes right after one that is known. A higher number
+    /// would let one device make every later key change impossible.
+    pub fn may_add_epoch(&self, epoch: Epoch) -> bool {
+        if self.knows_epoch(epoch) {
+            return true;
+        }
+        let highest = self
+            .ring
+            .iter()
+            .map(|k| k.epoch.number)
+            .chain(self.grants.iter().map(|(e, _)| e.number))
+            .max()
+            .unwrap_or(0);
+        epoch.number <= highest.saturating_add(1)
     }
 
     pub fn key(&self, epoch: Epoch) -> Option<SecretKey> {

@@ -112,9 +112,17 @@ async fn setup_token() -> Result<()> {
 }
 
 async fn devices() -> Result<()> {
-    for device in store().await?.devices().await? {
+    // Who registered and who revoked a device: a device nobody paired, or
+    // registered by a revoked one, deserves a look.
+    let name = |id: Option<uuid::Uuid>| id.map_or_else(|| "-".to_owned(), |id| id.to_string());
+    for device in store().await?.device_records().await? {
         let state = if device.revoked { "revoked" } else { "active" };
-        print(&format!("{}  {state}", device.id));
+        print(&format!(
+            "{}  {state}  added-by {}  revoked-by {}",
+            device.id,
+            name(device.added_by),
+            name(device.revoked_by)
+        ));
     }
     Ok(())
 }
@@ -123,7 +131,7 @@ async fn revoke(id: &str) -> Result<()> {
     let id = id
         .parse()
         .map_err(|_| Error::invalid("This is not a device id."))?;
-    store().await?.revoke(id).await
+    store().await?.revoke(id, None).await
 }
 
 async fn backup(file: &str) -> Result<()> {

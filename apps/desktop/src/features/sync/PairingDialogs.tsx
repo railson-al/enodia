@@ -54,6 +54,29 @@ export function SetupDialog({ named = false, onClose }: { named?: boolean; onClo
   );
 }
 
+/** The new device receives every key and password, so this asks for the master password first. */
+export function InviteDialog({ onClose }: { onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const { pending, error, run } = useAction();
+  const start = () =>
+    run(async () => {
+      await ipc.pairing.invite(password);
+      setPassword("");
+      onClose();
+    });
+  return (
+    <Dialog
+      title="Add a device"
+      description="The device you add receives your whole library, private keys and passwords included."
+      onClose={onClose}
+    >
+      <FormBody submit="Continue" pending={pending} error={error?.message} disabled={!password} onSubmit={start} onCancel={onClose}>
+        <SecretField label="Master password" value={password} onChange={setPassword} />
+      </FormBody>
+    </Dialog>
+  );
+}
+
 export function JoinDialog({ onClose }: { onClose: () => void }) {
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");

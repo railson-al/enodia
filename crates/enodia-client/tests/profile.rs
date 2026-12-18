@@ -96,8 +96,15 @@ async fn backup_restores_credentials_into_a_clean_profile() {
         ..local_draft()
     };
     let host = client.library().save_host(draft).await.unwrap();
+    // Like a key export, a backup needs the master password.
+    for wrong in [None, Some(secret("not it"))] {
+        let refused = client
+            .export_backup(wrong, secret("backup passphrase"))
+            .await;
+        assert!(refused.is_err());
+    }
     let file = client
-        .export_backup(secret("backup passphrase"))
+        .export_backup(Some(secret(MASTER)), secret("backup passphrase"))
         .await
         .unwrap();
 

@@ -1,24 +1,31 @@
 //! Carries a pairing. The host listens with a key that both sides derive from
 //! the one-use code, so the address and the code are all the user types.
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use enodia_core::{Error, ErrorCode, Result};
 use enodia_sync::pairing::{Channel, PairingCode};
 use iroh::{
     Endpoint, SecretKey,
-    endpoint::{Connection, RecvStream, SendStream},
+    endpoint::{Connection, Incoming, RecvStream, SendStream},
 };
+use tokio::{sync::Mutex, task::JoinSet};
 
 use crate::{
     Address, Relay,
     endpoint::{bind, dial, places, port, unreachable},
+    gate::Gate,
 };
 
 const ALPN: &[u8] = b"enodia/pairing/1";
 const MESSAGE: usize = 65_535;
+/// Until the first message of a device that connects.
 const HANDSHAKE: Duration = Duration::from_secs(10);
+const QUIC_HANDSHAKE: Duration = Duration::from_secs(5);
+/// Connections that may be waiting for their first message.
+const PENDING: usize = 16;
+const PER_SOURCE: usize = 4;
 const FAREWELL: Duration = Duration::from_secs(5);
 
 fn ended() -> Error {
@@ -32,6 +39,10 @@ fn ended() -> Error {
 pub struct PairingHost {
     endpoint: Endpoint,
     relay: Option<Relay>,
+    gate: Arc<Gate>,
+    /// Connections waiting for their first message, side by side, so that a
+    /// stranger who stalls holds nobody else up.
+    pending: Mutex<JoinSet<Option<PairingChannel>>>,
 }
 
 impl PairingHost {
@@ -40,6 +51,8 @@ impl PairingHost {
         Ok(Self {
             endpoint: bind(key.as_bytes(), listen, relay.as_ref(), ALPN).await?,
             relay,
+            gate: Gate::new(PENDING, PER_SOURCE),
+            pending: Mutex::default(),
         })
     }
 
@@ -57,22 +70,30 @@ impl PairingHost {
         }
     }
 
-    /// The next device that connects. It proves the code afterwards.
+    /// The next device that connects and sends a first message. It proves
+    /// the code with that message. Anyone can connect, so connections that
+    /// send nothing never get here.
     pub async fn accept(&self) -> Result<PairingChannel> {
+        let mut pending = self.pending.lock().await;
         loop {
-            let incoming = self.endpoint.accept().await.ok_or_else(ended)?;
-            let shake = async {
-                let connection = incoming.await.ok()?;
-                let (send, receive) = connection.accept_bi().await.ok()?;
-                Some(PairingChannel {
-                    connection,
-                    send,
-                    receive,
-                    endpoint: None,
-                })
-            };
-            if let Ok(Some(channel)) = tokio::time::timeout(HANDSHAKE, shake).await {
-                return Ok(channel);
+            tokio::select! {
+                incoming = self.endpoint.accept() => {
+                    let incoming = incoming.ok_or_else(ended)?;
+                    if let Some((incoming, pass)) = self.gate.admit(incoming) {
+                        pending.spawn(async move {
+                            let _pass = pass;
+                            tokio::time::timeout(HANDSHAKE, first_message(incoming))
+                                .await
+                                .ok()
+                                .flatten()
+                        });
+                    }
+                }
+                Some(done) = pending.join_next() => {
+                    if let Ok(Some(channel)) = done {
+                        return Ok(channel);
+                    }
+                }
             }
         }
     }
@@ -82,6 +103,37 @@ impl PairingHost {
     pub async fn close(self) {
         self.endpoint.close().await;
     }
+}
+
+async fn first_message(incoming: Incoming) -> Option<PairingChannel> {
+    let connection = tokio::time::timeout(QUIC_HANDSHAKE, incoming)
+        .await
+        .ok()?
+        .ok()?;
+    let (send, mut receive) = connection.accept_bi().await.ok()?;
+    let first = read_message(&mut receive).await.ok()?;
+    Some(PairingChannel {
+        connection,
+        send,
+        receive,
+        endpoint: None,
+        first: Some(first),
+    })
+}
+
+async fn read_message(receive: &mut RecvStream) -> Result<Vec<u8>> {
+    let mut length = [0; 4];
+    receive.read_exact(&mut length).await.map_err(|_| ended())?;
+    let length = usize::try_from(u32::from_be_bytes(length)).unwrap_or(usize::MAX);
+    if length > MESSAGE {
+        return Err(ended());
+    }
+    let mut message = vec![0; length];
+    receive
+        .read_exact(&mut message)
+        .await
+        .map_err(|_| ended())?;
+    Ok(message)
 }
 
 /// Reaches the device that shows `code`.
@@ -100,6 +152,7 @@ pub async fn connect(code: &PairingCode, address: &Address) -> Result<PairingCha
             send,
             receive,
             endpoint: Some(endpoint),
+            first: None,
         }),
         Err(_) => {
             endpoint.close().await;
@@ -116,6 +169,8 @@ pub struct PairingChannel {
     send: SendStream,
     receive: RecvStream,
     endpoint: Option<Endpoint>,
+    /// Read by the host before it handed the channel over.
+    first: Option<Vec<u8>>,
 }
 
 impl PairingChannel {
@@ -154,20 +209,9 @@ impl Channel for PairingChannel {
     }
 
     async fn receive(&mut self) -> Result<Vec<u8>> {
-        let mut length = [0; 4];
-        self.receive
-            .read_exact(&mut length)
-            .await
-            .map_err(|_| ended())?;
-        let length = usize::try_from(u32::from_be_bytes(length)).unwrap_or(usize::MAX);
-        if length > MESSAGE {
-            return Err(ended());
+        match self.first.take() {
+            Some(message) => Ok(message),
+            None => read_message(&mut self.receive).await,
         }
-        let mut message = vec![0; length];
-        self.receive
-            .read_exact(&mut message)
-            .await
-            .map_err(|_| ended())?;
-        Ok(message)
     }
 }
