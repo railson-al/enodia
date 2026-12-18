@@ -22,6 +22,7 @@ export function ConfirmDialog() {
               {request.preview}
             </pre>
           )}
+          {request.previewNote && <p className="mt-2 text-body text-warning">{request.previewNote}</p>}
           <div className="mt-4 flex justify-end gap-2">
             {/* Radix focuses Cancel first, so Enter never destroys by accident. */}
             <AlertDialog.Cancel asChild>

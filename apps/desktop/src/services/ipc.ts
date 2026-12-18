@@ -46,6 +46,10 @@ export const ipc = {
     isFullscreen: () => getCurrentWindow().isFullscreen(),
     onResized: (handler: () => void) => getCurrentWindow().onResized(handler),
   },
+  app: {
+    /** A key press, click or paste of the user. */
+    activity: () => call<undefined>("user_activity"),
+  },
   clipboard: {
     /** Only for an explicit paste action. */
     read: () => call<string>("clipboard_read"),

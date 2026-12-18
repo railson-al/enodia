@@ -7,6 +7,8 @@ export interface ConfirmRequest {
   destructive?: boolean;
   /** Monospaced text to review, such as a snippet or a paste. */
   preview?: string;
+  /** Says what the preview leaves out. */
+  previewNote?: string;
 }
 
 interface Toast {

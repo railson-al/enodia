@@ -12,6 +12,8 @@ import type { Preferences, SessionSource } from "@/types";
 /** Acknowledge in steps: cheap, and well under the 1 MiB pause threshold. */
 const ACK_STEP = 256 * 1024;
 const MAX_INPUT = 64 * 1024;
+/** Characters of a paste shown for review. */
+const PASTE_PREVIEW = 5000;
 
 /**
  * Owns one xterm instance and its session, outside React. Components only
@@ -180,17 +182,57 @@ export class TerminalController {
   private async paste(text: string): Promise<void> {
     if (!text) return;
     const { confirm_multiline_paste } = usePreferences.getState().value;
-    if (confirm_multiline_paste && /[\r\n]/.test(text)) {
-      const ok = await confirm({
-        title: "Paste multiple lines?",
-        description: "Each line may run as a command in the terminal.",
-        confirm: "Paste",
-        preview: text.slice(0, 5000),
-      });
-      if (!ok) return this.focus();
-    }
+    if (confirm_multiline_paste && /[\r\n]/.test(text) && !(await confirmPaste(text))) return this.focus();
     this.insert(text);
   }
+}
+
+export interface PastePreview {
+  /** The start of what is pasted, with line breaks as the terminal gets them. */
+  text: string;
+  hiddenCharacters: number;
+  hiddenLines: number;
+}
+
+/** What the paste confirmation shows, and how much it leaves out. */
+export function pastePreview(text: string, limit = PASTE_PREVIEW): PastePreview {
+  const pasted = withoutControls(text);
+  const hidden = pasted.slice(limit);
+  return {
+    // A lone carriage return would show as a space, yet it runs the line.
+    text: pasted.slice(0, limit).replace(/\r\n?/g, "\n"),
+    hiddenCharacters: hidden.length,
+    hiddenLines: hidden.match(/\r\n|\r|\n/g)?.length ?? 0,
+  };
+}
+
+/**
+ * Asks before a paste of several lines. Text beyond the preview is never
+ * pasted on the first answer: the user confirms again that it was not seen.
+ */
+export async function confirmPaste(text: string): Promise<boolean> {
+  const preview = pastePreview(text);
+  const count = preview.hiddenCharacters;
+  const hidden = count
+    ? `${count.toLocaleString("en")} more character${count === 1 ? "" : "s"}` +
+      (preview.hiddenLines
+        ? `, with ${preview.hiddenLines.toLocaleString("en")} more line break${preview.hiddenLines === 1 ? "" : "s"},`
+        : "")
+    : "";
+  const ok = await confirm({
+    title: "Paste multiple lines?",
+    description: "Each line may run as a command in the terminal.",
+    confirm: "Paste",
+    preview: preview.text,
+    previewNote: count ? `… and ${hidden} not shown here. They are pasted too.` : undefined,
+  });
+  if (!ok || !count) return ok;
+  return confirm({
+    title: "Paste text you have not seen?",
+    description: `${hidden.charAt(0).toUpperCase()}${hidden.slice(1)} were not shown and may run as commands. Paste them only if you trust where this text came from.`,
+    confirm: "Paste everything",
+    destructive: true,
+  });
 }
 
 /** Escape sequences in pasted text could end the bracketed paste early. */

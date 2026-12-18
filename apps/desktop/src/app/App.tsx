@@ -26,6 +26,7 @@ import { useTransfers } from "@/stores/transfers";
 import { useUi } from "@/stores/ui";
 import { watchWindow } from "@/stores/window";
 import { useWorkspace } from "@/stores/workspace";
+import { trackActivity } from "./activity";
 import { useLayoutPersistence } from "./layout";
 import { perform, useShortcuts } from "./shortcuts";
 import { applyTheme } from "./theme";
@@ -69,6 +70,7 @@ function useBackend() {
 
 function Main() {
   useEffect(watchWindow, []);
+  useEffect(() => trackActivity(), []);
   useBackend();
   useShortcuts();
   useLayoutPersistence();

@@ -111,9 +111,11 @@ pub fn session_ack(app: State<'_, Client>, id: Uuid, view: u64, cursor: u64) {
     }
 }
 
+/// Not user activity: the terminal also answers queries of the remote host
+/// through here. Key presses, pastes and clicks report it with
+/// `user_activity` instead.
 #[tauri::command]
 pub async fn session_write(app: State<'_, Client>, id: Uuid, data: String) -> Result<()> {
-    app.touch();
     app.session(id)?.write(data.into()).await
 }
 
