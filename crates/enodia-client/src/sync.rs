@@ -370,22 +370,53 @@ impl Client {
         let server = self.server().await?;
         let info = server.info().await?;
         self.align_devices(&server).await?;
-        let report = enodia_sync::sync(self.engine(), REMOTE, &*server).await?;
+        // Revoke at the server only after the push: a device revoked there may
+        // revoke this one back once, and by then the group must already hold
+        // the signed Revoke that names it.
+        let synced = enodia_sync::sync(self.engine(), REMOTE, &*server).await;
+        self.revoke_at_server(&server).await?;
+        let report = synced?;
         if report.received.members_changed {
             self.align_devices(&server).await?;
+            self.revoke_at_server(&server).await?;
         }
         Ok((report, info))
     }
 
     /// The devices decide who belongs to the group; the server follows. It
-    /// must know an author before it accepts their changes, and it must not
-    /// keep devices the group never admitted: a device could register others
-    /// before it was revoked and keep its access through them.
+    /// must know an author before it accepts their changes.
     async fn align_devices(&self, server: &ServerClient) -> Result<()> {
         let Some(status) = self.engine().status().await? else {
             return Ok(());
         };
         let known = server.devices().await?;
+        for member in &status.members {
+            if !known.iter().any(|d| d.id == member.device.id) {
+                server.add_device(&member.device).await?;
+                // Never leave a revoked member active, not even for one push.
+                if member.revoked.is_some() {
+                    server.revoke(member.device.id).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Revokes at the server the members the group revoked, then the devices
+    /// the group never admitted: a device could register others before it was
+    /// revoked and keep its access through them. Revoked members go first, so
+    /// that the devices they registered can no longer contest their removal.
+    async fn revoke_at_server(&self, server: &ServerClient) -> Result<()> {
+        let Some(status) = self.engine().status().await? else {
+            return Ok(());
+        };
+        let known = server.devices().await?;
+        for member in &status.members {
+            let active = known.iter().any(|d| d.id == member.device.id && !d.revoked);
+            if member.revoked.is_some() && active {
+                server.revoke(member.device.id).await?;
+            }
+        }
         if !status.revoked {
             let members: HashSet<Uuid> = status.members.iter().map(|m| m.device.id).collect();
             let overdue = {
@@ -394,21 +425,6 @@ impl Client {
             };
             for id in overdue {
                 server.revoke(id).await?;
-            }
-        }
-        for member in &status.members {
-            let registered = known.iter().find(|d| d.id == member.device.id);
-            match (registered, member.revoked) {
-                (None, _) => {
-                    server.add_device(&member.device).await?;
-                    if member.revoked.is_some() {
-                        server.revoke(member.device.id).await?;
-                    }
-                }
-                (Some(device), Some(_)) if !device.revoked => {
-                    server.revoke(member.device.id).await?;
-                }
-                _ => {}
             }
         }
         Ok(())
