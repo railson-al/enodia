@@ -35,7 +35,9 @@ use crate::{
 };
 
 const RECHECK: Duration = Duration::from_secs(15);
-const CHALLENGES: usize = 1024;
+/// Challenges waiting for an answer, per device. Only registered devices get
+/// a stored one, so the table holds at most this many per device.
+const CHALLENGES_PER_DEVICE: usize = 8;
 const CHALLENGE_LIFE: Duration = Duration::from_secs(60);
 
 pub struct App {
@@ -213,6 +215,38 @@ impl App {
         Ok(())
     }
 
+    /// A new sign-in challenge for `device`. Only devices that may sign in
+    /// get one that is kept, at most a few each, so strangers cannot fill
+    /// the table; unknown devices get an unused one, which tells nothing.
+    async fn new_challenge(&self, device: Uuid) -> Result<[u8; 32]> {
+        let mut challenge = [0; 32];
+        getrandom::fill(&mut challenge)
+            .map_err(|_| Error::internal("The system random generator is unavailable."))?;
+        if self.store.sign_in_device(device).await?.is_none() {
+            return Ok(challenge);
+        }
+        let now = Instant::now();
+        let mut pending = self
+            .challenges
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        pending.retain(|_, (_, expires)| *expires > now);
+        let mut own: Vec<_> = pending
+            .iter()
+            .filter(|(_, (id, _))| *id == device)
+            .map(|(key, (_, expires))| (*expires, *key))
+            .collect();
+        if own.len() >= CHALLENGES_PER_DEVICE {
+            // The oldest one goes: retrying always works.
+            own.sort_unstable();
+            for (_, key) in &own[..=own.len() - CHALLENGES_PER_DEVICE] {
+                pending.remove(key);
+            }
+        }
+        pending.insert(challenge, (device, now + CHALLENGE_LIFE));
+        Ok(challenge)
+    }
+
     /// Resolves when a channel of this device must end.
     pub(crate) async fn until_closed(&self, device: Uuid) {
         tokio::select! {
@@ -363,24 +397,7 @@ async fn challenge(
     body: std::result::Result<Json<api::ChallengeRequest>, JsonRejection>,
 ) -> Answer<Json<api::Challenge>> {
     let Json(request) = body?;
-    let mut challenge = [0; 32];
-    getrandom::fill(&mut challenge)
-        .map_err(|_| Error::internal("The system random generator is unavailable."))?;
-    let now = Instant::now();
-    let mut pending = app
-        .challenges
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    pending.retain(|_, (_, expires)| *expires > now);
-    if pending.len() >= CHALLENGES {
-        return Err(Error {
-            retryable: true,
-            ..Error::new(ErrorCode::LimitExceeded, "The server is busy.")
-        }
-        .into());
-    }
-    // Unknown devices get one too, so the answer does not tell who exists.
-    pending.insert(challenge, (request.device_id, now + CHALLENGE_LIFE));
+    let challenge = app.new_challenge(request.device_id).await?;
     Ok(Json(api::Challenge { challenge }))
 }
 
@@ -552,7 +569,58 @@ async fn events(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use enodia_protocol::Device;
+
     use super::*;
+
+    async fn app(data: &std::path::Path) -> Arc<App> {
+        let data = data.to_str().unwrap().to_owned();
+        let config = Config::from_env(|name| match name {
+            "ENODIA_DATA" => Some(data.clone()),
+            "ENODIA_PUBLIC_URL" => Some("https://sync.example.com".to_owned()),
+            _ => None,
+        })
+        .unwrap();
+        App::new(config).await.unwrap()
+    }
+
+    fn pending(app: &App, device: Uuid) -> Vec<[u8; 32]> {
+        let pending = app.challenges.lock().unwrap();
+        pending
+            .iter()
+            .filter(|(_, (id, _))| *id == device)
+            .map(|(key, _)| *key)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn strangers_cannot_fill_the_challenge_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = app(dir.path()).await;
+        let known = Device {
+            id: Uuid::from_u128(1),
+            signing: ed25519_dalek::SigningKey::from_bytes(&[1; 32])
+                .verifying_key()
+                .to_bytes(),
+            exchange: [1; 32],
+        };
+        let token = app.store.setup_token().unwrap();
+        app.store.bootstrap(&token, &known).await.unwrap();
+
+        for _ in 0..5000 {
+            app.new_challenge(Uuid::new_v4()).await.unwrap();
+        }
+        assert!(app.challenges.lock().unwrap().is_empty());
+
+        // Someone who knows a device id only replaces its oldest challenges.
+        for _ in 0..50 {
+            app.new_challenge(known.id).await.unwrap();
+        }
+        let latest = app.new_challenge(known.id).await.unwrap();
+        let held = pending(&app, known.id);
+        assert_eq!(held.len(), CHALLENGES_PER_DEVICE);
+        assert!(held.contains(&latest));
+    }
 
     #[tokio::test]
     async fn a_body_must_arrive_in_time() {
