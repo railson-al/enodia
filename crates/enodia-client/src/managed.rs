@@ -27,7 +27,10 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-use crate::{Client, ClientEvent, Inner, server::Socket};
+use crate::{
+    Client, ClientEvent, Inner,
+    server::{Socket, shown},
+};
 
 const SILENCE: Duration = Duration::from_secs(90);
 
@@ -78,11 +81,10 @@ impl ManagedConnector {
 
     async fn create(&self, client: &Client, size: Size) -> Result<()> {
         let host = client.library().host(self.host_id).await?;
-        let trusted_key = client
+        let trusted = client
             .library()
             .known_host(&host.address, host.port)
-            .await?
-            .map(|known| known.public_key);
+            .await?;
         let typed = self
             .password
             .lock()
@@ -90,7 +92,7 @@ impl ManagedConnector {
             .clone();
         // The credential leaves this device only after the user trusts the
         // host, and only for this request.
-        let credential = match (&trusted_key, typed, host.identity_id) {
+        let credential = match (&trusted, typed, host.identity_id) {
             (None, ..) => None,
             (_, Some(password), _) => Some(ManagedCredential::Password { password }),
             (_, None, None) => {
@@ -121,12 +123,16 @@ impl ManagedConnector {
                 port: host.port,
             },
             username: host.username,
-            trusted_key,
+            trusted_key: trusted.as_ref().map(|known| known.public_key.clone()),
             credential,
             cols: size.cols,
             rows: size.rows,
         };
-        client.server().await?.create_managed(&request).await?;
+        client
+            .server()
+            .await?
+            .create_managed(&request, trusted.as_ref())
+            .await?;
         self.created.store(true, Ordering::Relaxed);
         Ok(())
     }
@@ -236,7 +242,7 @@ impl Pump {
                     Message::Text(text) => match serde_json::from_str(&text) {
                         Ok(ManagedControl::Controller { is_you }) => self.controller(is_you),
                         Ok(ManagedControl::Ended { exit_code, error }) => {
-                            return (exit_code, error);
+                            return (exit_code, error.map(shown));
                         }
                         _ => break,
                     },

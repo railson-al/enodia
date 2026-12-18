@@ -1,11 +1,16 @@
 use std::time::Duration;
 
-use enodia_core::{Error, ErrorCode, Result};
-use enodia_protocol::{api::audience, limits};
+use enodia_core::{Error, ErrorCode, Result, domain::KnownHost, error::HostKeyDetails};
+use enodia_protocol::{
+    api::{RelayTarget, audience},
+    limits,
+};
 use reqwest::{Method, RequestBuilder, Response, StatusCode, Version, header, redirect};
 use tokio_tungstenite::tungstenite::handshake::{client::generate_key, derive_accept_key};
 
 use super::Socket;
+
+pub(super) type Clean<'a> = &'a (dyn Fn(Error) -> Error + Sync);
 
 /// Connection to one server. TLS certificates are checked by the operating
 /// system's trust store, so a private CA installed there works.
@@ -31,7 +36,7 @@ fn unexpected() -> Error {
 /// codes a server may send. Codes that make the app ask the user something,
 /// such as trusting a host key or entering a password, come only from this
 /// device, so a server must not be able to show those prompts.
-pub(super) fn shown(mut error: Error) -> Error {
+pub(crate) fn shown(mut error: Error) -> Error {
     error.message = error
         .message
         .chars()
@@ -41,6 +46,46 @@ pub(super) fn shown(mut error: Error) -> Error {
     error.host_key = None;
     if !server_may_send(error.code) {
         error.code = ErrorCode::Internal;
+    }
+    error
+}
+
+/// For a managed session the server is the one that talks SSH, so only it can
+/// report the key of `host`. The prompt is rebuilt for that host: the server
+/// chooses the key, never the address or what was trusted before.
+pub(super) fn shown_for_host(
+    mut error: Error,
+    host: &RelayTarget,
+    trusted: Option<&KnownHost>,
+) -> Error {
+    let code = match trusted {
+        None => ErrorCode::HostKeyUnknown,
+        Some(_) => ErrorCode::HostKeyChanged,
+    };
+    let reported = error
+        .host_key
+        .take()
+        .filter(|_| error.code == code)
+        .and_then(|details| {
+            enodia_ssh::keys::known_host(&HostKeyDetails {
+                address: host.host.clone(),
+                port: host.port,
+                ..*details
+            })
+            .ok()
+        })
+        .filter(|key| trusted.is_none_or(|t| t.public_key != key.public_key));
+    let mut error = shown(error);
+    if let Some(key) = reported {
+        error.code = code;
+        error.host_key = Some(Box::new(HostKeyDetails {
+            address: key.address,
+            port: key.port,
+            algorithm: key.algorithm,
+            fingerprint: key.fingerprint,
+            public_key: key.public_key,
+            previous_fingerprint: trusted.map(|t| t.fingerprint.clone()),
+        }));
     }
     error
 }
@@ -125,8 +170,13 @@ impl Http {
     }
 
     pub async fn send(&self, request: RequestBuilder) -> Result<Response> {
+        self.send_with(request, &shown).await
+    }
+
+    /// `clean` makes an error the server wrote safe to show.
+    pub async fn send_with(&self, request: RequestBuilder, clean: Clean<'_>) -> Result<Response> {
         let response = request.send().await.map_err(|_| unreachable())?;
-        check(response).await
+        check(response, clean).await
     }
 
     pub async fn json<T: serde::de::DeserializeOwned>(&self, request: RequestBuilder) -> Result<T> {
@@ -149,7 +199,7 @@ impl Http {
         let answer = async {
             let response = request.send().await.map_err(|_| unreachable())?;
             if response.status() != StatusCode::SWITCHING_PROTOCOLS {
-                check(response).await?;
+                check(response, &shown).await?;
                 return Err(unexpected());
             }
             let accepted = response
@@ -170,14 +220,14 @@ impl Http {
     }
 }
 
-async fn check(response: Response) -> Result<Response> {
+async fn check(response: Response, clean: Clean<'_>) -> Result<Response> {
     let status = response.status();
     if status.is_success() {
         return Ok(response);
     }
     let body = read(response).await.unwrap_or_default();
     Err(match serde_json::from_slice::<Error>(&body) {
-        Ok(error) => shown(error),
+        Ok(error) => clean(error),
         // A reverse proxy answers while the server is down.
         Err(_) if status.is_server_error() => unreachable(),
         Err(_) => unexpected(),
@@ -186,7 +236,7 @@ async fn check(response: Response) -> Result<Response> {
 
 #[cfg(test)]
 mod tests {
-    use enodia_core::error::HostKeyDetails;
+    use enodia_core::domain::Credential;
 
     use super::*;
 
@@ -216,5 +266,75 @@ mod tests {
         }
         let kept = shown(Error::new(ErrorCode::LimitExceeded, "Too many."));
         assert_eq!(kept.code, ErrorCode::LimitExceeded);
+    }
+
+    fn key() -> HostKeyDetails {
+        let Credential::Key {
+            public_key,
+            algorithm,
+            fingerprint,
+            ..
+        } = &enodia_ssh::keys::generate("").unwrap()
+        else {
+            panic!("expected a key");
+        };
+        HostKeyDetails {
+            address: "bank.example".into(),
+            port: 2222,
+            algorithm: algorithm.clone(),
+            fingerprint: fingerprint.clone(),
+            public_key: public_key.clone(),
+            previous_fingerprint: Some("SHA256:forged".into()),
+        }
+    }
+
+    fn report(code: ErrorCode, details: HostKeyDetails) -> Error {
+        let mut error = Error::new(code, "Review this key.");
+        error.host_key = Some(Box::new(details));
+        error
+    }
+
+    #[test]
+    fn a_managed_host_key_prompt_is_only_about_the_host_being_opened() {
+        let host = RelayTarget {
+            host: "dev.example".into(),
+            port: 22,
+        };
+        let unknown = ErrorCode::HostKeyUnknown;
+        let changed = ErrorCode::HostKeyChanged;
+
+        let prompt = shown_for_host(report(unknown, key()), &host, None);
+        assert_eq!(prompt.code, unknown);
+        let details = *prompt.host_key.unwrap();
+        assert_eq!(
+            (details.address.as_str(), details.port),
+            ("dev.example", 22)
+        );
+        assert_eq!(details.previous_fingerprint, None);
+
+        let trusted = enodia_ssh::keys::known_host(&details).unwrap();
+        let prompt = shown_for_host(report(changed, key()), &host, Some(&trusted));
+        assert_eq!(prompt.code, changed);
+        assert_eq!(
+            prompt.host_key.unwrap().previous_fingerprint,
+            Some(trusted.fingerprint.clone())
+        );
+
+        // A changed key must never look like a first connection, and a
+        // fingerprint must belong to its key.
+        let mut mismatched = key();
+        mismatched.fingerprint = key().fingerprint;
+        for (error, trusted) in [
+            (report(unknown, key()), Some(&trusted)),
+            (report(changed, key()), None),
+            (report(changed, details), Some(&trusted)),
+            (report(unknown, mismatched), None),
+            (Error::new(unknown, "No key."), None),
+            (report(ErrorCode::WrongPassword, key()), None),
+        ] {
+            let error = shown_for_host(error, &host, trusted);
+            assert_eq!(error.code, ErrorCode::Internal);
+            assert!(error.host_key.is_none());
+        }
     }
 }
