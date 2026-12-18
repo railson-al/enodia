@@ -13,7 +13,7 @@ use iroh::{
     Endpoint,
     endpoint::{Accept, ApplicationClose, Connection, ConnectionError, VarInt},
 };
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::mpsc;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use uuid::Uuid;
 
@@ -21,11 +21,17 @@ use crate::{
     Address, Relay,
     address::PLACES,
     endpoint::{bind, dial, places, port, unreachable},
+    gate::Gate,
     wire::{self, ALPN, Answer, Request, call, protocol_error},
 };
 
-/// Strangers that may be shaking hands at the same time.
-const HANDSHAKES: usize = 16;
+/// Strangers that may be shaking hands at the same time, in total and from
+/// one address.
+const HANDSHAKES: usize = 32;
+const PER_SOURCE: usize = 4;
+/// The QUIC handshake, which proves the device key.
+const QUIC_HANDSHAKE: Duration = Duration::from_secs(5);
+/// The first exchange of a member, once its key is known.
 const HANDSHAKE: Duration = Duration::from_secs(10);
 const NOT_A_MEMBER: u32 = 1;
 
@@ -310,18 +316,17 @@ impl Node {
 }
 
 async fn listen_for_peers(node: Node) {
-    let slots = Arc::new(Semaphore::new(HANDSHAKES));
+    let gate = Gate::new(HANDSHAKES, PER_SOURCE);
     loop {
         let accept: Accept<'_> = node.shared.endpoint.accept();
         let Some(incoming) = accept.await else { return };
-        let Ok(slot) = slots.clone().try_acquire_owned() else {
-            incoming.refuse();
+        let Some((incoming, pass)) = gate.admit(incoming) else {
             continue;
         };
         let peer = node.clone();
         node.spawn(async move {
-            let _slot = slot;
-            if let Ok(Ok(connection)) = tokio::time::timeout(HANDSHAKE, incoming).await
+            let _pass = pass;
+            if let Ok(Ok(connection)) = tokio::time::timeout(QUIC_HANDSHAKE, incoming).await
                 && let Err(error) = peer.welcome(connection).await
             {
                 tracing::debug!(code = ?error.code, "a peer did not connect");
