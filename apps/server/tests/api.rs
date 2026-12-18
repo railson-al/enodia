@@ -61,6 +61,10 @@ impl Keys {
 
 impl Fixture {
     async fn new(data: &Path, quota_mb: &str) -> Self {
+        Self::with_proxy(data, quota_mb, false).await
+    }
+
+    async fn with_proxy(data: &Path, quota_mb: &str, behind_proxy: bool) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let audience = listener.local_addr().unwrap().to_string();
         let url = format!("http://{audience}");
@@ -68,6 +72,7 @@ impl Fixture {
             "ENODIA_DATA" => Some(data.to_str().unwrap().to_owned()),
             "ENODIA_PUBLIC_URL" => Some(url.clone()),
             "ENODIA_STORAGE_MB" => Some(quota_mb.to_owned()),
+            "ENODIA_BEHIND_PROXY" if behind_proxy => Some("true".to_owned()),
             _ => None,
         })
         .unwrap();
@@ -338,4 +343,35 @@ async fn guessing_is_slowed_down() {
         limited |= status == StatusCode::TOO_MANY_REQUESTS;
     }
     assert!(limited);
+}
+
+#[tokio::test]
+async fn slow_clients_only_use_their_own_slots() {
+    use tokio::io::AsyncWriteExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let server = Fixture::with_proxy(dir.path(), "1", true).await;
+    let address = server.url.trim_start_matches("http://").to_owned();
+    let mut held = Vec::new();
+    for _ in 0..40 {
+        let mut stream = tokio::net::TcpStream::connect(&address).await.unwrap();
+        let head = "POST /v1/bootstrap HTTP/1.1\r\nHost: x\r\n\
+                    X-Forwarded-For: 198.51.100.7\r\nContent-Type: application/json\r\n\
+                    Content-Length: 1000\r\n\r\n{";
+        stream.write_all(head.as_bytes()).await.unwrap();
+        held.push(stream);
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let from = |ip: &str| {
+        server
+            .http
+            .get(format!("{}/healthz", server.url))
+            .header("x-forwarded-for", ip)
+            .send()
+    };
+    let response = from("198.51.100.7").await.unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let response = from("198.51.100.8").await.unwrap();
+    assert_eq!(response.text().await.unwrap(), "ok");
+    drop(held);
 }

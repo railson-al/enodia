@@ -7,18 +7,19 @@ use std::{
 
 use axum::{
     Json, Router,
-    body::Bytes,
+    body::{Body, Bytes},
     extract::{
         ConnectInfo, DefaultBodyLimit, FromRequestParts, Path, Query, Request, State,
         rejection::JsonRejection,
     },
-    http::{StatusCode, header, request::Parts},
+    http::{Extensions, HeaderMap, StatusCode, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
 use enodia_core::{Error, ErrorCode, Result};
 use enodia_protocol::{Device, api, from_bytes, limits as wire, to_bytes, verify_challenge};
+use futures_util::StreamExt;
 use serde::Deserialize;
 use tokio::sync::{Semaphore, broadcast};
 use tokio_util::sync::CancellationToken;
@@ -26,7 +27,7 @@ use uuid::Uuid;
 
 use crate::{
     config::Config,
-    limits::{self, RateLimits},
+    limits::{self, RateLimits, Slots},
     managed::{self, ManagedSessions},
     pairing::{MESSAGE, Mailboxes, Side},
     relay,
@@ -44,6 +45,7 @@ pub struct App {
     mailboxes: Mailboxes,
     challenges: Mutex<HashMap<[u8; 32], (Uuid, Instant)>>,
     requests: Semaphore,
+    slots: Slots,
     /// Devices revoked while connected, so that open channels end now.
     pub(crate) revoked: broadcast::Sender<Uuid>,
     /// The server is stopping; open channels end too.
@@ -115,7 +117,8 @@ impl FromRequestParts<Arc<App>> for SignedIn {
         };
         let Some(device) = device else {
             // Guessing tokens is as limited as guessing anything else.
-            app.rates.anonymous(client_ip(parts, app))?;
+            app.rates
+                .anonymous(client_ip(&parts.headers, &parts.extensions, app))?;
             return Err(unauthorized().into());
         };
         app.rates.device(device)?;
@@ -130,22 +133,21 @@ impl FromRequestParts<Arc<App>> for Anonymous {
     type Rejection = Failure;
 
     async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Answer<Self> {
-        app.rates.anonymous(client_ip(parts, app))?;
+        app.rates
+            .anonymous(client_ip(&parts.headers, &parts.extensions, app))?;
         Ok(Self)
     }
 }
 
-fn client_ip(parts: &Parts, app: &App) -> IpAddr {
-    let direct = parts
-        .extensions
+fn client_ip(headers: &HeaderMap, extensions: &Extensions, app: &App) -> IpAddr {
+    let direct = extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map_or(IpAddr::from([0, 0, 0, 0]), |info| info.0.ip());
     if !app.config.behind_proxy {
         return direct;
     }
     // Only the last entry was written by the proxy; clients can send others.
-    parts
-        .headers
+    headers
         .get_all("x-forwarded-for")
         .iter()
         .next_back()
@@ -168,6 +170,7 @@ impl App {
             mailboxes: Mailboxes::default(),
             challenges: Mutex::default(),
             requests: Semaphore::new(limits::CONCURRENT),
+            slots: Slots::default(),
             revoked: broadcast::channel(64).0,
             closing: CancellationToken::new(),
             config,
@@ -239,19 +242,63 @@ impl App {
     }
 }
 
-/// Limits how many requests run at once and for how long.
+/// Limits how many requests run at once, per client and in all, and for how
+/// long. The body is read first, within its own time and under the client's
+/// own slots only, so slow senders do not hold the shared ones.
 async fn bounded(State(app): Shared, request: Request, next: Next) -> Response {
-    let Ok(_permit) = app.requests.try_acquire() else {
-        return Failure(Error {
+    let busy = || {
+        Failure(Error {
             retryable: true,
             ..Error::new(ErrorCode::LimitExceeded, "The server is busy.")
         })
-        .into_response();
+        .into_response()
+    };
+    let client = client_ip(request.headers(), request.extensions(), &app);
+    let Some(_slot) = app.slots.take(client) else {
+        return busy();
+    };
+    let (parts, body) = request.into_parts();
+    let body = match read_body(body, wire::BODY + 1024, limits::BODY_READ).await {
+        Ok(body) => body,
+        Err(response) => return response,
+    };
+    let request = Request::from_parts(parts, Body::from(body));
+    let Ok(_permit) = app.requests.try_acquire() else {
+        return busy();
     };
     tokio::time::timeout(limits::REQUEST, next.run(request))
         .await
         .unwrap_or_else(|_| {
             Failure(Error::new(ErrorCode::Timeout, "The request took too long.")).into_response()
+        })
+}
+
+/// The whole body, if it is not larger than `limit` and arrives in time.
+async fn read_body(
+    body: Body,
+    limit: usize,
+    within: Duration,
+) -> std::result::Result<Bytes, Response> {
+    let read = async {
+        let mut stream = body.into_data_stream();
+        let mut bytes = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| {
+                Failure(Error::invalid("The message could not be read.")).into_response()
+            })?;
+            if bytes.len() + chunk.len() > limit {
+                let error = Error::new(ErrorCode::LimitExceeded, "The request is too large.");
+                return Err((StatusCode::PAYLOAD_TOO_LARGE, Json(error)).into_response());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok(Bytes::from(bytes))
+    };
+    tokio::time::timeout(within, read)
+        .await
+        .unwrap_or_else(|_| {
+            let error = Error::new(ErrorCode::Timeout, "The request took too long to arrive.");
+            Err((StatusCode::REQUEST_TIMEOUT, Json(error)).into_response())
         })
 }
 
@@ -460,4 +507,26 @@ async fn events(
     }
     let current = *head.borrow();
     Ok(Json(current))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_body_must_arrive_in_time() {
+        let never = futures_util::stream::pending::<std::result::Result<Bytes, std::io::Error>>();
+        let response = read_body(Body::from_stream(never), 10, Duration::from_millis(50))
+            .await
+            .unwrap_err();
+        assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
+
+        let large = read_body(Body::from(vec![0; 11]), 10, Duration::from_secs(1))
+            .await
+            .unwrap_err();
+        assert_eq!(large.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let fine = read_body(Body::from(vec![0; 10]), 10, Duration::from_secs(1)).await;
+        assert_eq!(fine.unwrap().len(), 10);
+    }
 }
