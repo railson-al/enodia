@@ -7,7 +7,7 @@ mod socket;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use enodia_core::{Error, ErrorCode, Result};
+use enodia_core::{Error, ErrorCode, Result, domain::KnownHost};
 use enodia_protocol::{
     Device, Envelope,
     api::{
@@ -22,7 +22,7 @@ use tokio::{io::DuplexStream, sync::Mutex};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-pub(crate) use http::Http;
+pub(crate) use http::{Http, shown};
 pub(crate) use socket::Socket;
 
 const QUICK: Duration = Duration::from_secs(20);
@@ -109,12 +109,23 @@ impl ServerClient {
         timeout: Duration,
         body: impl Fn(reqwest::RequestBuilder) -> reqwest::RequestBuilder,
     ) -> Result<reqwest::Response> {
+        self.call_with(method, path, timeout, body, &shown).await
+    }
+
+    async fn call_with(
+        &self,
+        method: Method,
+        path: &str,
+        timeout: Duration,
+        body: impl Fn(reqwest::RequestBuilder) -> reqwest::RequestBuilder,
+        clean: http::Clean<'_>,
+    ) -> Result<reqwest::Response> {
         let mut retried = false;
         loop {
             let token = self.token().await?;
             let request = self.http.request(method.clone(), path, timeout);
             let request = body(request.bearer_auth(token.as_str()));
-            match self.http.send(request).await {
+            match self.http.send_with(request, clean).await {
                 Err(error) if error.code == ErrorCode::AuthenticationFailed && !retried => {
                     retried = true;
                     *self.token.lock().await = None;
@@ -187,7 +198,7 @@ impl ServerClient {
         socket.send_json(&target).await?;
         match socket.receive_json::<Option<Error>>().await? {
             None => Ok(socket.into_stream()),
-            Some(error) => Err(http::shown(error)),
+            Some(error) => Err(shown(error)),
         }
     }
 
@@ -195,8 +206,15 @@ impl ServerClient {
         self.get("/v1/sessions").await
     }
 
-    pub async fn create_managed(&self, request: &ManagedRequest) -> Result<()> {
-        self.call(Method::POST, "/v1/sessions", SLOW, |r| r.json(request))
+    /// `trusted` is what this device knows about the host.
+    pub async fn create_managed(
+        &self,
+        request: &ManagedRequest,
+        trusted: Option<&KnownHost>,
+    ) -> Result<()> {
+        let clean = |error| http::shown_for_host(error, &request.target, trusted);
+        let body = |r: reqwest::RequestBuilder| r.json(request);
+        self.call_with(Method::POST, "/v1/sessions", SLOW, body, &clean)
             .await?;
         Ok(())
     }
