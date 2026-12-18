@@ -31,7 +31,7 @@ use crate::{
     managed::{self, ManagedSessions},
     pairing::{MESSAGE, Mailboxes, Side},
     relay,
-    store::{ServerStore, TOKEN_LIFE},
+    store::{Access, ServerStore, TOKEN_LIFE},
 };
 
 const RECHECK: Duration = Duration::from_secs(15);
@@ -106,6 +106,25 @@ impl FromRequestParts<Arc<App>> for SignedIn {
     type Rejection = Failure;
 
     async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Answer<Self> {
+        let caller = Caller::from_request_parts(parts, app).await?;
+        if caller.access != Access::Active {
+            return Err(unauthorized().into());
+        }
+        Ok(Self(caller.id))
+    }
+}
+
+/// A device with a valid bearer token, active or revoked by a device that it
+/// may still revoke back. Only a few routes accept the latter.
+pub struct Caller {
+    pub id: Uuid,
+    pub access: Access,
+}
+
+impl FromRequestParts<Arc<App>> for Caller {
+    type Rejection = Failure;
+
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Answer<Self> {
         let token = parts
             .headers
             .get(header::AUTHORIZATION)
@@ -115,14 +134,14 @@ impl FromRequestParts<Arc<App>> for SignedIn {
             Some(token) => app.store.token_device(token).await?,
             None => None,
         };
-        let Some(device) = device else {
+        let Some((id, access)) = device else {
             // Guessing tokens is as limited as guessing anything else.
             app.rates
                 .anonymous(client_ip(&parts.headers, &parts.extensions, app))?;
             return Err(unauthorized().into());
         };
-        app.rates.device(device)?;
-        Ok(Self(device))
+        app.rates.device(id)?;
+        Ok(Self { id, access })
     }
 }
 
@@ -180,8 +199,15 @@ impl App {
         Ok(app)
     }
 
+    /// Revokes `device` for the operator, which cannot be contested.
     pub async fn revoke(&self, device: Uuid) -> Result<()> {
-        self.store.revoke(device).await?;
+        self.revoke_by(device, None).await
+    }
+
+    /// Revokes `device` at the request of the device `by`, or of the
+    /// operator when `None`.
+    pub async fn revoke_by(&self, device: Uuid, by: Option<Uuid>) -> Result<()> {
+        self.store.revoke(device, by).await?;
         // Having no open channel is fine.
         let _ = self.revoked.send(device);
         Ok(())
@@ -310,7 +336,9 @@ async fn ready(State(app): Shared) -> Response {
     }
 }
 
-async fn info(State(app): Shared, _: SignedIn) -> Json<api::ServerInfo> {
+// A device that may only contest its revocation still reaches these, so the
+// sync of a current client gets as far as revoking back.
+async fn info(State(app): Shared, _: Caller) -> Json<api::ServerInfo> {
     Json(api::ServerInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         relay: app.config.relay,
@@ -369,9 +397,9 @@ async fn token(
         .remove(&request.challenge);
     let expected = pending
         .is_some_and(|(device, expires)| device == request.device_id && expires > Instant::now());
-    let device = app.store.active_device(request.device_id).await?;
+    let device = app.store.sign_in_device(request.device_id).await?;
     let valid = expected
-        && device.is_some_and(|device| {
+        && device.is_some_and(|(device, _)| {
             verify_challenge(
                 &device.signing,
                 &app.config.audience,
@@ -389,7 +417,7 @@ async fn token(
     }))
 }
 
-async fn devices(State(app): Shared, _: SignedIn) -> Answer<Json<Vec<api::RegisteredDevice>>> {
+async fn devices(State(app): Shared, _: Caller) -> Answer<Json<Vec<api::RegisteredDevice>>> {
     Ok(Json(app.store.devices().await?))
 }
 
@@ -399,17 +427,29 @@ async fn add_device(
     body: std::result::Result<Json<Device>, JsonRejection>,
 ) -> Answer<StatusCode> {
     let Json(device) = body?;
-    app.store.add_device(&device).await?;
+    app.store.add_device(&device, by).await?;
     tracing::info!(device = %device.id, %by, "device registered");
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Any active device may revoke any device: the devices decide who is a
+/// member and the server follows. A device revoked by another one may still
+/// revoke that one, and nothing else, so neither keeps the server.
 async fn revoke(
     State(app): Shared,
-    SignedIn(by): SignedIn,
+    Caller { id: by, access }: Caller,
     Path(id): Path<Uuid>,
 ) -> Answer<StatusCode> {
-    app.revoke(id).await?;
+    if let Access::Contest { revoker } = access
+        && revoker != id
+    {
+        return Err(Error::new(
+            ErrorCode::PermissionDenied,
+            "This device was revoked. It can only revoke the device that revoked it.",
+        )
+        .into());
+    }
+    app.revoke_by(id, Some(by)).await?;
     tracing::info!(device = %id, %by, "device revoked");
     Ok(StatusCode::NO_CONTENT)
 }

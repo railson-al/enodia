@@ -40,12 +40,16 @@ impl Keys {
     }
 
     fn envelope(&self, entity: u128, sequence: u64, size: usize) -> Envelope {
+        self.envelope_as(entity, sequence, size, false)
+    }
+
+    fn envelope_as(&self, entity: u128, sequence: u64, size: usize, control: bool) -> Envelope {
         let mut version = VersionVector::default();
         version.set(self.device.id, sequence);
         let header = Header {
             op_id: Uuid::new_v4(),
             entity_id: Uuid::from_u128(entity),
-            control: false,
+            control,
             device_id: self.device.id,
             sequence,
             version,
@@ -121,6 +125,41 @@ impl Fixture {
         let response = self.answer(keys, &self.audience, challenge).await;
         let token: Token = response.json().await.unwrap();
         token.token.to_string()
+    }
+
+    async fn call(&self, method: &str, path: &str, token: &str) -> Response {
+        let method = method.parse().unwrap();
+        self.http
+            .request(method, format!("{}{path}", self.url))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    async fn add(&self, token: &str, keys: &Keys) -> Response {
+        self.http
+            .post(format!("{}/v1/devices", self.url))
+            .bearer_auth(token)
+            .json(&keys.device)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    async fn revoke(&self, token: &str, keys: &Keys) -> Response {
+        let path = format!("/v1/devices/{}/revoke", keys.device.id);
+        self.call("POST", &path, token).await
+    }
+
+    /// A token, or the status that refused it.
+    async fn try_sign_in(&self, keys: &Keys) -> Result<String, StatusCode> {
+        let challenge = self.challenge(keys).await;
+        let response = self.answer(keys, &self.audience, challenge).await;
+        if !response.status().is_success() {
+            return Err(response.status());
+        }
+        Ok(response.json::<Token>().await.unwrap().token.to_string())
     }
 
     async fn push(&self, token: &str, envelopes: Vec<Envelope>) -> Response {
@@ -224,11 +263,21 @@ async fn sign_in_is_bound_and_single_use() {
 
     // Revocation drops the tokens, for good.
     let token = server.sign_in(&a).await;
-    server.app.store.add_device(&b.device).await.unwrap();
+    server
+        .app
+        .store
+        .add_device(&b.device, a.device.id)
+        .await
+        .unwrap();
     server.app.revoke(a.device.id).await.unwrap();
     let response = server.push(&token, vec![]).await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-    let error = server.app.store.add_device(&a.device).await.unwrap_err();
+    let error = server
+        .app
+        .store
+        .add_device(&a.device, b.device.id)
+        .await
+        .unwrap_err();
     assert_eq!(error.code, ErrorCode::AlreadyExists);
 }
 
@@ -343,6 +392,193 @@ async fn guessing_is_slowed_down() {
         limited |= status == StatusCode::TOO_MANY_REQUESTS;
     }
     assert!(limited);
+}
+
+#[tokio::test]
+async fn a_device_revoked_by_another_can_only_revoke_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Fixture::new(dir.path(), "1").await;
+    let (a, x, c) = (Keys::new(1), Keys::new(2), Keys::new(3));
+    server.bootstrap(&a).await;
+    let a_token = server.sign_in(&a).await;
+    for keys in [&x, &c] {
+        assert!(server.add(&a_token, keys).await.status().is_success());
+    }
+    let records = server.app.store.device_records().await.unwrap();
+    assert_eq!(records[1].added_by, Some(a.device.id));
+
+    // A stolen device revokes the user's device at the server.
+    let x_token = server.sign_in(&x).await;
+    assert!(server.revoke(&x_token, &a).await.status().is_success());
+    assert_eq!(
+        server.call("GET", "/v1/info", &a_token).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    // The user's device still signs in, but can do nothing except revoke back.
+    let a_token = server.try_sign_in(&a).await.unwrap();
+    for path in ["/v1/info", "/v1/devices"] {
+        let response = server.call("GET", path, &a_token).await;
+        assert!(response.status().is_success(), "{path}");
+    }
+    for (method, path) in [
+        ("GET", "/v1/sync/pull?cursor=0"),
+        ("GET", "/v1/sync/events?cursor=0"),
+        ("GET", "/v1/sessions"),
+    ] {
+        let response = server.call(method, path, &a_token).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let response = server.push(&a_token, vec![a.envelope(1, 1, 10)]).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let response = server.add(&a_token, &Keys::new(9)).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let response = server.revoke(&a_token, &c).await;
+    assert_eq!(code(response).await, ErrorCode::PermissionDenied);
+
+    // Revoking back leaves both revoked, for good.
+    assert!(server.revoke(&a_token, &x).await.status().is_success());
+    for keys in [&a, &x] {
+        assert_eq!(
+            server.try_sign_in(keys).await.unwrap_err(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        server.call("GET", "/v1/devices", &a_token).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        server.call("GET", "/v1/devices", &x_token).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    // The other device is untouched.
+    let c_token = server.try_sign_in(&c).await.unwrap();
+    assert!(
+        server
+            .call("GET", "/v1/sync/pull?cursor=0", &c_token)
+            .await
+            .status()
+            .is_success()
+    );
+}
+
+#[tokio::test]
+async fn leaving_or_operator_revocation_cannot_be_contested() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Fixture::new(dir.path(), "1").await;
+    let (a, b, c) = (Keys::new(1), Keys::new(2), Keys::new(3));
+    server.bootstrap(&a).await;
+    let a_token = server.sign_in(&a).await;
+    server.add(&a_token, &b).await;
+    server.add(&a_token, &c).await;
+
+    // A device that leaves revokes itself.
+    let b_token = server.sign_in(&b).await;
+    assert!(server.revoke(&b_token, &b).await.status().is_success());
+    assert!(server.try_sign_in(&b).await.is_err());
+
+    server.app.revoke(c.device.id).await.unwrap();
+    assert!(server.try_sign_in(&c).await.is_err());
+    assert!(server.try_sign_in(&a).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_device_registered_by_a_revoked_one_cannot_strike_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Fixture::new(dir.path(), "1").await;
+    let (h, x, shadow) = (Keys::new(1), Keys::new(2), Keys::new(3));
+    server.bootstrap(&h).await;
+    let h_token = server.sign_in(&h).await;
+    server.add(&h_token, &x).await;
+    // A stolen device registers a device that is not in the group.
+    let x_token = server.sign_in(&x).await;
+    assert!(server.add(&x_token, &shadow).await.status().is_success());
+
+    // The user revokes the stolen device, then the device it registered.
+    assert!(server.revoke(&h_token, &x).await.status().is_success());
+    assert!(server.revoke(&h_token, &shadow).await.status().is_success());
+    assert!(server.try_sign_in(&shadow).await.is_err());
+    let h_token = server.try_sign_in(&h).await.unwrap();
+    assert!(
+        server
+            .call("GET", "/v1/info", &h_token)
+            .await
+            .status()
+            .is_success()
+    );
+}
+
+#[tokio::test]
+async fn changes_of_revoked_devices_are_not_relayed() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Fixture::new(dir.path(), "1").await;
+    let (a, b) = (Keys::new(1), Keys::new(2));
+    server.bootstrap(&a).await;
+    let a_token = server.sign_in(&a).await;
+    server.add(&a_token, &b).await;
+    let b_token = server.sign_in(&b).await;
+    let before = b.envelope(1, 1, 10);
+    assert!(
+        server
+            .push(&b_token, vec![before.clone()])
+            .await
+            .status()
+            .is_success()
+    );
+
+    server.app.revoke(b.device.id).await.unwrap();
+    // Another device delivers a new change signed by the revoked one, and
+    // sends an old one again: neither is stored, the rest of the batch is.
+    let forged = b.envelope(2, 2, 10);
+    let own = a.envelope(3, 1, 10);
+    let response = server
+        .push(&a_token, vec![forged, before.clone(), own.clone()])
+        .await;
+    assert!(response.status().is_success());
+    assert_eq!(server.pull(&a_token, 0).await.envelopes, [before, own]);
+}
+
+#[tokio::test]
+async fn control_envelopes_are_never_compacted() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Fixture::new(dir.path(), "1").await;
+    let (a, b) = (Keys::new(1), Keys::new(2));
+    server.bootstrap(&a).await;
+    let a_token = server.sign_in(&a).await;
+    server.add(&a_token, &b).await;
+    let b_token = server.sign_in(&b).await;
+
+    // A member reuses the entity id of a control envelope with a version
+    // that covers it.
+    let revoke = a.envelope_as(7, 1, 10, true);
+    server.push(&a_token, vec![revoke.clone()]).await;
+    let mut version = revoke.header.version.clone();
+    version.set(b.device.id, 1);
+    let mut header = b.envelope(7, 1, 10).header;
+    header.version = version;
+    let cover = Envelope::sign(header, vec![1; 10], &b.signing).unwrap();
+    assert!(
+        server
+            .push(&b_token, vec![cover.clone()])
+            .await
+            .status()
+            .is_success()
+    );
+    assert_eq!(
+        server.pull(&a_token, 0).await.envelopes,
+        [revoke.clone(), cover]
+    );
+
+    // A control envelope never makes a record obsolete either.
+    let mut header = a.envelope_as(8, 50, 10, true).header;
+    header.version.set(b.device.id, 99);
+    let wide = Envelope::sign(header, vec![1; 10], &a.signing).unwrap();
+    server.push(&a_token, vec![wide.clone()]).await;
+    let record = b.envelope(8, 2, 10);
+    server.push(&b_token, vec![record.clone()]).await;
+    let page = server.pull(&a_token, 0).await;
+    assert!(page.envelopes.contains(&wide) && page.envelopes.contains(&record));
 }
 
 #[tokio::test]
