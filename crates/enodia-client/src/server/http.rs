@@ -27,7 +27,10 @@ fn unexpected() -> Error {
     Error::internal("The server sent an unexpected answer. Check its address and version.")
 }
 
-/// The message was written by the server: bound it before showing it.
+/// The error was written by the server: bound its message, and keep only
+/// codes a server may send. Codes that make the app ask the user something,
+/// such as trusting a host key or entering a password, come only from this
+/// device, so a server must not be able to show those prompts.
 pub(super) fn shown(mut error: Error) -> Error {
     error.message = error
         .message
@@ -35,7 +38,37 @@ pub(super) fn shown(mut error: Error) -> Error {
         .filter(|c| !c.is_control())
         .take(300)
         .collect();
+    error.host_key = None;
+    if !server_may_send(error.code) {
+        error.code = ErrorCode::Internal;
+    }
     error
+}
+
+fn server_may_send(code: ErrorCode) -> bool {
+    match code {
+        ErrorCode::InvalidInput
+        | ErrorCode::NotFound
+        | ErrorCode::Conflict
+        | ErrorCode::AuthenticationFailed
+        | ErrorCode::Unreachable
+        | ErrorCode::Timeout
+        | ErrorCode::Cancelled
+        | ErrorCode::Disconnected
+        | ErrorCode::Unsupported
+        | ErrorCode::PermissionDenied
+        | ErrorCode::AlreadyExists
+        | ErrorCode::LimitExceeded
+        | ErrorCode::Storage
+        | ErrorCode::Internal => true,
+        ErrorCode::VaultLocked
+        | ErrorCode::VaultUnavailable
+        | ErrorCode::WrongPassword
+        | ErrorCode::HostKeyUnknown
+        | ErrorCode::HostKeyChanged
+        | ErrorCode::CredentialRequired
+        | ErrorCode::PassphraseRequired => false,
+    }
 }
 
 pub(super) async fn read(mut response: Response) -> Result<Vec<u8>> {
@@ -149,4 +182,39 @@ async fn check(response: Response) -> Result<Response> {
         Err(_) if status.is_server_error() => unreachable(),
         Err(_) => unexpected(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use enodia_core::error::HostKeyDetails;
+
+    use super::*;
+
+    #[test]
+    fn a_server_cannot_raise_prompts_that_belong_to_this_device() {
+        for code in [
+            ErrorCode::HostKeyUnknown,
+            ErrorCode::HostKeyChanged,
+            ErrorCode::CredentialRequired,
+            ErrorCode::PassphraseRequired,
+            ErrorCode::WrongPassword,
+            ErrorCode::VaultLocked,
+        ] {
+            let mut forged = Error::new(code, "Trust\u{1b}[2J this key");
+            forged.host_key = Some(Box::new(HostKeyDetails {
+                address: "bank.example".into(),
+                port: 22,
+                algorithm: "ssh-ed25519".into(),
+                fingerprint: "SHA256:forged".into(),
+                public_key: "ssh-ed25519 AAAA".into(),
+                previous_fingerprint: None,
+            }));
+            let shown = shown(forged);
+            assert_eq!(shown.code, ErrorCode::Internal);
+            assert!(shown.host_key.is_none());
+            assert!(!shown.message.contains('\u{1b}'));
+        }
+        let kept = shown(Error::new(ErrorCode::LimitExceeded, "Too many."));
+        assert_eq!(kept.code, ErrorCode::LimitExceeded);
+    }
 }

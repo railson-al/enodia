@@ -29,6 +29,7 @@ const QUICK: Duration = Duration::from_secs(20);
 /// Creating a session waits for the host to answer.
 const SLOW: Duration = Duration::from_secs(45);
 const LONG_POLL: Duration = Duration::from_secs(40);
+const MAILBOX_PAUSE: Duration = Duration::from_secs(1);
 
 pub(crate) struct ServerClient {
     http: Http,
@@ -271,6 +272,9 @@ impl Channel for Mailbox {
             let request = self.http.request(Method::GET, &path, LONG_POLL);
             let response = self.http.send(request).await?;
             if response.status() == reqwest::StatusCode::NO_CONTENT {
+                // The server should hold the request; one that answers at
+                // once must not make this a busy loop.
+                tokio::time::sleep(MAILBOX_PAUSE).await;
                 continue;
             }
             let message = http::read(response).await?;
