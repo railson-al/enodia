@@ -3,7 +3,13 @@
 A desktop SSH client built with Rust. Terminals, files and snippets, with your hosts and keys
 in an encrypted vault. It needs no account and no server, and it has no telemetry.
 
-![Two SSH sessions side by side](docs/images/terminals.png)
+![Hosts by group, with their environment, key and last connection](docs/images/hosts.png)
+
+| Terminals, dark theme | Files, light theme |
+|---|---|
+| ![Two SSH sessions side by side, next to the list of hosts](docs/images/terminals.png) | ![A folder of a host over SFTP](docs/images/files.png) |
+
+The screenshots use example data.
 
 > **Preview.** An early version for Linux and Windows. Published installers are in
 > [Releases](https://github.com/railson-al/enodia/releases). See [known limits](#known-limits).
