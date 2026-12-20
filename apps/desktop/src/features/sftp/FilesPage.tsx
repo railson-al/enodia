@@ -4,49 +4,44 @@ import {
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { PageHeader } from "@/components/shared/Page";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/Field";
 import { ActionMenu, ContextActions, type MenuItem } from "@/components/ui/Menu";
-import { Select } from "@/components/ui/Select";
 import { useAction } from "@/components/ui/useAction";
+import { destination } from "@/features/hosts/actions";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
-import { useLibrary } from "@/stores/library";
+import { findHost, useLibrary } from "@/stores/library";
 import { useTransfers } from "@/stores/transfers";
 import { useUi } from "@/stores/ui";
 import type { EnodiaError, Listing, RemoteEntry } from "@/types";
 import { ConnectGate } from "./ConnectGate";
 import { breadcrumbs, formatDate, formatMode, formatSize, joinPath } from "./format";
+import { HostPicker } from "./HostPicker";
 import { TransferQueue } from "./TransferQueue";
 
-export function SftpPage() {
-  const hosts = useLibrary((s) => s.hosts);
+export function FilesPage() {
   const selected = useUi((s) => s.filesHost);
-  const host = hosts.find((h) => h.id === selected);
+  const host = useLibrary((s) => findHost(s, selected));
+  const empty = useLibrary((s) => s.hosts.length === 0);
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface px-3">
-        <h1 className="text-panel font-medium">Files</h1>
-        <div className="w-56">
-          <Select
-            aria-label="Host"
-            value={host?.id ?? ""}
-            onChange={(id) => useUi.setState({ filesHost: id || null })}
-            options={[{ value: "", label: "Choose a host…" }, ...hosts.map((h) => ({ value: h.id, label: h.name }))]}
-            compact
-          />
-        </div>
-      </header>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 px-8 pt-1 pb-5">
+        <PageHeader title="Files" description={host ? <span className="font-mono text-label">{destination(host)}</span> : "Browse and transfer files over SFTP."}>
+          <HostPicker value={selected} onChange={(filesHost) => useUi.setState({ filesHost })} />
+        </PageHeader>
+      </div>
       <div className="min-h-0 flex-1">
         {host ? (
           <Browser key={host.id} hostId={host.id} />
         ) : (
           <EmptyState
             icon={IconSitemap}
-            title={hosts.length ? "Choose a host to browse its files" : "No hosts yet"}
-            description={hosts.length ? undefined : "Add a host first, then browse its files here."}
+            title={empty ? "No hosts yet" : "Choose a host to browse its files"}
+            description={empty ? "Add a host first, then browse its files here." : undefined}
           />
         )}
       </div>
@@ -122,7 +117,7 @@ function Browser({ hostId }: { hostId: string }) {
       />
     );
   }
-  if (!listing) return <p className="p-4 text-body text-muted">Connecting…</p>;
+  if (!listing) return <p role="status" className="px-8 text-body text-muted">Connecting…</p>;
 
   const directory = listing.path;
   const act = async (work: () => Promise<unknown>) => {
@@ -167,22 +162,22 @@ function Browser({ hostId }: { hostId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
+      <div className="flex h-12 shrink-0 items-center gap-1.5 border-y border-line px-6">
         <IconButton label="Parent folder" disabled={directory === "/"} onClick={() => void load(joinPath(directory, ".."))}>
-          <IconArrowUp size={16} aria-hidden />
+          <IconArrowUp size={18} aria-hidden />
         </IconButton>
         <IconButton label="Refresh" onClick={() => void load(directory)}>
-          <IconRefresh size={16} className={cn(pending && "animate-spin")} aria-hidden />
+          <IconRefresh size={18} className={cn(pending && "animate-spin")} aria-hidden />
         </IconButton>
         <nav aria-label="Path" className="flex min-w-0 flex-1 items-center overflow-x-auto text-body [scrollbar-width:none]">
           {breadcrumbs(directory).map((step, index, all) => (
             <span key={step.path} className="flex shrink-0 items-center">
-              {index > 1 && <span className="text-subtle">/</span>}
+              {index > 1 && <span className="text-muted">/</span>}
               <button
                 type="button"
                 aria-current={index === all.length - 1 ? "page" : undefined}
                 onClick={() => void load(step.path)}
-                className="rounded-control px-1 py-0.5 hover:bg-raised aria-[current=page]:font-medium"
+                className="rounded-md px-1.5 py-0.5 hover:bg-hover aria-[current=page]:font-medium"
               >
                 {step.label}
               </button>
@@ -191,24 +186,24 @@ function Browser({ hostId }: { hostId: string }) {
         </nav>
         {usable.length > 0 && (
           <>
-            <Button disabled={files.length === 0} onClick={() => void download(files)}>
+            <Button size="sm" disabled={files.length === 0} onClick={() => void download(files)}>
               Download
             </Button>
-            <Button variant="destructive" onClick={() => void remove(usable.map((e) => e.name))}>
+            <Button size="sm" variant="destructive" onClick={() => void remove(usable.map((e) => e.name))}>
               Delete
             </Button>
           </>
         )}
         <IconButton label="New folder" onClick={() => setNaming({ from: null })}>
-          <IconFolderPlus size={16} aria-hidden />
+          <IconFolderPlus size={18} aria-hidden />
         </IconButton>
-        <Button onClick={() => void act(() => ipc.sftp.upload(hostId, directory))}>
-          <IconUpload size={14} aria-hidden /> Upload…
+        <Button size="sm" onClick={() => void act(() => ipc.sftp.upload(hostId, directory))}>
+          <IconUpload size={16} aria-hidden /> Upload…
         </Button>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {listing.truncated && (
-          <p role="status" className="border-b border-line px-3 py-1 text-body text-warning">
+          <p role="status" className="border-b border-line px-8 py-2 text-label text-warning">
             This folder is very large. Only the first {listing.entries.length} items are shown.
           </p>
         )}
@@ -216,14 +211,14 @@ function Browser({ hostId }: { hostId: string }) {
           <EmptyState icon={IconFolder} title="This folder is empty" />
         ) : (
           <table className="w-full table-fixed text-left text-body">
-            <thead className="sticky top-0 z-10 bg-surface text-label text-muted">
-              <tr className="h-7">
-                <th scope="col" className="w-8" aria-label="Selected" />
+            <thead className="sticky top-0 z-10 bg-pane text-label text-muted">
+              <tr className="h-9">
+                <th scope="col" className="w-14" aria-label="Selected" />
                 <th scope="col" className="font-medium">Name</th>
                 <th scope="col" className="w-24 font-medium">Size</th>
-                <th scope="col" className="w-44 font-medium max-[900px]:hidden">Modified</th>
+                <th scope="col" className="w-48 font-medium max-[900px]:hidden">Modified</th>
                 <th scope="col" className="w-28 font-medium max-[900px]:hidden">Permissions</th>
-                <th scope="col" className="w-9" aria-label="Actions" />
+                <th scope="col" className="w-16" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
@@ -244,31 +239,31 @@ function Browser({ hostId }: { hostId: string }) {
                   <ContextActions key={entry.name} items={items}>
                     <tr
                       onDoubleClick={() => open(entry)}
-                      className={cn("h-7 [contain-intrinsic-size:28px] [content-visibility:auto]", selected.has(entry.name) ? "bg-selected" : "hover:bg-raised data-[state=open]:bg-raised")}
+                      className={cn("h-10 [contain-intrinsic-size:40px] [content-visibility:auto]", selected.has(entry.name) ? "bg-selected" : "hover:bg-hover data-[state=open]:bg-hover")}
                     >
-                      <td className="pl-2">
+                      <td className="pl-8">
                         <input
                           type="checkbox"
                           aria-label={`Select ${entry.name}`}
                           checked={selected.has(entry.name)}
                           disabled={!entry.usable}
                           onChange={() => toggle(entry.name)}
-                          className="size-4 align-middle accent-(--accent-solid)"
+                          className="size-4 align-middle accent-(--accent)"
                         />
                       </td>
                       <td>
                         <span className="flex min-w-0 items-center gap-2">
-                          <Icon size={14} className="shrink-0 text-subtle" role="img" aria-label={entry.kind} />
+                          <Icon size={18} className="shrink-0 text-muted" role="img" aria-label={entry.kind} />
                           {opens && entry.usable ? (
                             <button type="button" className="truncate hover:underline" onClick={() => open(entry)}>
                               {entry.name}
                             </button>
                           ) : (
-                            <span className={cn("truncate", !entry.usable && "text-subtle")} title={entry.usable ? undefined : "This name cannot be used here."}>
+                            <span className={cn("truncate", !entry.usable && "text-muted")} title={entry.usable ? undefined : "This name cannot be used here."}>
                               {entry.name}
                             </span>
                           )}
-                          {entry.kind === "symlink" && <span className="text-meta text-subtle">link</span>}
+                          {entry.kind === "symlink" && <span className="text-meta text-muted">link</span>}
                         </span>
                       </td>
                       <td className="text-muted">{entry.kind === "file" ? formatSize(entry.size) : "—"}</td>

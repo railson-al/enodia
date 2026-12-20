@@ -9,12 +9,12 @@ import { useLibrary } from "@/stores/library";
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex h-full items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-dialog border border-line bg-surface">
-        <h1 className="px-4 pt-4 text-screen font-medium">{title}</h1>
+    <div className="flex min-h-full flex-1 items-center justify-center overflow-y-auto p-4">
+      <div className="w-full max-w-md overflow-hidden rounded-pane border border-line bg-pane">
+        <h1 className="px-6 pt-6 pb-3 text-title font-semibold tracking-tight">{title}</h1>
         {children}
       </div>
-    </main>
+    </div>
   );
 }
 
@@ -68,7 +68,7 @@ export function Onboarding() {
             onChange={setRepeat}
           />
         )}
-        <p className="rounded-control border border-line bg-bg p-2 text-label text-muted">
+        <p className="rounded-control bg-track p-3 text-label text-muted">
           Without this password, the system key store or a backup, your data cannot be recovered. Enodia has no copy.
         </p>
       </FormBody>
@@ -93,15 +93,15 @@ export function UnlockForm() {
           onSubmit={() => unlock(password)}
         >
           <p className="flex items-center gap-2 text-body text-muted">
-            <IconLock size={14} aria-hidden /> Unlock your vault to access credentials.
+            <IconLock size={16} className="shrink-0" aria-hidden /> Unlock your vault to access credentials.
           </p>
           <SecretField label="Master password" value={password} onChange={setPassword} />
         </FormBody>
       ) : (
-        <p className="px-4 py-2 text-body text-muted">Unlock your vault to access credentials.</p>
+        <p className="px-6 pb-4 text-body text-muted">Unlock your vault to access credentials.</p>
       )}
       {vault?.has_keychain && (
-        <div className="flex flex-col gap-2 px-4 pb-4">
+        <div className="flex flex-col gap-2 px-6 pb-6 not-first:pt-2">
           <Button pending={pending} onClick={() => unlock(null)}>
             Unlock with system key store
           </Button>
@@ -113,6 +113,16 @@ export function UnlockForm() {
         </div>
       )}
     </>
+  );
+}
+
+/** Next to open sessions, which keep running while the vault is locked. */
+export function LockedPanel() {
+  return (
+    <div className="min-h-0 overflow-y-auto">
+      <h2 className="px-6 pt-5 pb-3 text-lead font-semibold">Vault locked</h2>
+      <UnlockForm />
+    </div>
   );
 }
 

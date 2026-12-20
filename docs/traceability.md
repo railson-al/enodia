@@ -1,11 +1,12 @@
 # Requirements and evidence
 
-State of 2026-12-14, checked on Ubuntu 26.04. "Native" means the real application driven
+State of 2026-12-14, checked on Ubuntu 26.04. The redesign of ADR-010 changed the native tests; they
+have not run again since. "Native" means the real application driven
 through WebDriver (`tests/native`). "OpenSSH" means tests against a disposable OpenSSH server.
 
 | Requirement | Evidence | Not shown |
 |---|---|---|
-| FR-01 Hosts | Core tests, `App.test.tsx`, native 02 | |
+| FR-01 Hosts | Core tests, `App.test.tsx`, `hosts.test.tsx`, native 02 | |
 | FR-02 Groups and tags | Core tests, `tree.test.ts` | |
 | FR-03 SSH | OpenSSH: password, keys, resize, Unicode, interrupt, changed host key; native 02 | Servers other than OpenSSH |
 | FR-04 Tabs | `workspace.test.ts`, native 02 | |
@@ -13,7 +14,7 @@ through WebDriver (`tests/native`). "OpenSSH" means tests against a disposable O
 | FR-06 Local terminal | `enodia-terminal` and profile tests, native 02 | ConPTY, macOS |
 | FR-07 Keys | OpenSSH: generated key; vault and core tests | |
 | FR-08 SFTP | OpenSSH: round trip, overwrite, cancel, failure isolation; native 03 | Whole folders are not supported |
-| FR-09 Snippets | `productivity.test.tsx`, native 03 | |
+| FR-09 Snippets | `productivity.test.tsx`, `snippets.test.tsx`, native 03 | |
 | FR-10 OpenSSH import | `productivity.rs`, damaged files in `robustness.rs` | |
 | FR-11 Monitoring | OpenSSH: metrics on the open connection; parser tests; native 05 | Non-Linux hosts are reported as unavailable |
 | FR-12 Persistence | OpenSSH: tmux; `server.rs`: managed sessions move and expire; native 03 for tmux | Managed sessions through the native UI |

@@ -5,7 +5,7 @@ import { useAction } from "@/components/ui/useAction";
 import { ipc } from "@/services/ipc";
 import { useLibrary } from "@/stores/library";
 import type { Group } from "@/types";
-import { validParents } from "./tree";
+import { groupPath, validParents } from "./tree";
 
 export function GroupDialog({ group, onClose }: { group?: Group; onClose: () => void }) {
   const groups = useLibrary((s) => s.groups);
@@ -31,7 +31,7 @@ export function GroupDialog({ group, onClose }: { group?: Group; onClose: () => 
           onChange={setParent}
           options={[
             { value: "", label: "None" },
-            ...validParents(groups, group?.id ?? null).map((g) => ({ value: g.id, label: g.name })),
+            ...validParents(groups, group?.id ?? null).map((g) => ({ value: g.id, label: groupPath(groups, g.id) })),
           ]}
         />
       </FormBody>

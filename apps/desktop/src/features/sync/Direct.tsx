@@ -51,7 +51,7 @@ export function Direct({ status, devices }: { status: PeersStatus | null; device
       {status.peers.length > 0 && (
         <ul aria-label="Direct connections" className="rounded-control border border-line">
           {status.peers.map((peer) => (
-            <li key={peer.id} className="flex items-center gap-2 border-b border-line py-1.5 pr-1.5 pl-3 text-body last:border-0">
+            <li key={peer.id} className="flex items-center gap-3 border-b border-line py-2 pr-2 pl-4 text-body last:border-0">
               <PeerIcon peer={peer} />
               <div className="min-w-0 flex-1">
                 <p className="truncate">{name(peer.id)}</p>
@@ -63,7 +63,7 @@ export function Direct({ status, devices }: { status: PeersStatus | null; device
                   </p>
                 )}
               </div>
-              <Button aria-label={`Address of ${name(peer.id)}`} onClick={() => setEditing(peer)}>Address…</Button>
+              <Button size="sm" aria-label={`Address of ${name(peer.id)}`} onClick={() => setEditing(peer)}>Address…</Button>
             </li>
           ))}
         </ul>
@@ -110,10 +110,10 @@ export function Direct({ status, devices }: { status: PeersStatus | null; device
 }
 
 function PeerIcon({ peer }: { peer: PeerInfo }) {
-  if (peer.connected && peer.syncing) return <IconLoader2 size={14} className="shrink-0 animate-spin text-muted" aria-hidden />;
-  if (peer.connected) return <IconCircleCheck size={14} className="shrink-0 text-success" aria-hidden />;
-  if (peer.error?.code === "permission_denied") return <IconAlertCircle size={14} className="shrink-0 text-danger" aria-hidden />;
-  return <IconCircleDashed size={14} className="shrink-0 text-subtle" aria-hidden />;
+  if (peer.connected && peer.syncing) return <IconLoader2 size={16} className="shrink-0 animate-spin text-muted" aria-hidden />;
+  if (peer.connected) return <IconCircleCheck size={16} className="shrink-0 text-accent" aria-hidden />;
+  if (peer.error?.code === "permission_denied") return <IconAlertCircle size={16} className="shrink-0 text-danger" aria-hidden />;
+  return <IconCircleDashed size={16} className="shrink-0 text-muted" aria-hidden />;
 }
 
 export function describePeer(peer: PeerInfo): string {

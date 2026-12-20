@@ -7,8 +7,11 @@ import { Checkbox, SecretField } from "@/components/ui/Field";
 import { FormBody } from "@/components/ui/Dialog";
 import { ContextActions, type MenuItem } from "@/components/ui/Menu";
 import { useAction } from "@/components/ui/useAction";
+import { destination } from "@/features/hosts/actions";
+import { HostDialog } from "@/features/hosts/HostDialog";
+import { EnvironmentLabel } from "@/features/hosts/HostsPage";
 import { ipc } from "@/services/ipc";
-import { useLibrary } from "@/stores/library";
+import { findHost, useLibrary } from "@/stores/library";
 import { activeLeaf, useWorkspace, type Leaf } from "@/stores/workspace";
 import type { Host, SessionSource, SessionState, SplitDirection } from "@/types";
 import { closePane } from "./actions";
@@ -30,7 +33,9 @@ export function TerminalPane({ pane, active, visible }: Props) {
   const focusPane = useWorkspace((s) => s.focusPane);
   const splitPane = useWorkspace((s) => s.splitPane);
   const hostId = pane.source.type === "host" ? pane.source.host_id : null;
-  const host = useLibrary((s) => s.hosts.find((h) => h.id === hostId));
+  const host = useLibrary((s) => findHost(s, hostId));
+  const unsaved = useLibrary((s) => s.unsaved.some((h) => h.id === hostId));
+  const [saving, setSaving] = useState(false);
   const { pending, error, run } = useAction();
   const controller = controllerFor(pane.id, pane.source);
 
@@ -60,7 +65,7 @@ export function TerminalPane({ pane, active, visible }: Props) {
     if (active && visible && connected) controller.focus();
   }, [active, visible, connected, controller]);
 
-  const name = pane.source.type === "local" ? "Local terminal" : host ? `${host.username}@${host.address}` : "Saved host";
+  const name = pane.source.type === "local" ? "Local terminal" : host ? destination(host) : "Saved host";
   const overlay = error ? { error, message: error.message } : overlayFor(state, Boolean(sessionId) || pending);
 
   const split = (direction: SplitDirection) => {
@@ -91,40 +96,48 @@ export function TerminalPane({ pane, active, visible }: Props) {
         onPointerDown={() => focusPane(pane.id)}
         className="flex h-full min-h-0 min-w-0 flex-col"
       >
-        <header className={cn("flex h-7 shrink-0 items-center gap-2 border-b border-line pr-1 pl-2 text-label", active ? "bg-raised" : "bg-surface")}>
+        <header className={"flex h-9 shrink-0 items-center gap-2.5 border-b border-line pr-1.5 pl-3 text-label"}>
           <StatusDot state={state} />
-          <span className={cn("truncate", active ? "text-text" : "text-muted")}>{name}</span>
-          <span className="text-meta text-subtle">{transportLabel(pane.source, host)}</span>
+          <span className={cn("truncate font-mono text-meta", !active && "text-muted")}>{name}</span>
+          <span className="truncate text-meta text-muted">{transportLabel(pane.source, host)}</span>
+          {host && <EnvironmentLabel host={host} />}
           <span className="flex-1" />
-          <IconButton label="Split right" className="size-6" onClick={() => split("vertical")}>
-            <IconColumns2 size={14} aria-hidden />
+          {unsaved && (
+            <Button size="sm" variant="ghost" onClick={() => setSaving(true)}>
+              Save host
+            </Button>
+          )}
+          <IconButton label="Split right" size="sm" onClick={() => split("vertical")}>
+            <IconColumns2 size={16} aria-hidden />
           </IconButton>
-          <IconButton label="Split down" className="size-6" onClick={() => split("horizontal")}>
-            <IconLayoutRows size={14} aria-hidden />
+          <IconButton label="Split down" size="sm" onClick={() => split("horizontal")}>
+            <IconLayoutRows size={16} aria-hidden />
           </IconButton>
-          <IconButton label="Close pane" className="size-6" onClick={() => void closePane(pane.id)}>
-            <IconX size={14} aria-hidden />
+          <IconButton label="Close pane" size="sm" onClick={() => void closePane(pane.id)}>
+            <IconX size={16} aria-hidden />
           </IconButton>
         </header>
         {sessionId && observing && connected && (
-          <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-raised px-3 py-1">
-            <p className="min-w-0 flex-1 text-body text-muted">Another device is typing. You are watching.</p>
-            <Button onClick={() => void run(() => ipc.sessions.takeControl(sessionId))}>Take control</Button>
+          <div role="status" className="flex shrink-0 items-center gap-3 border-b border-line bg-accent-soft px-3 py-1.5">
+            <p className="min-w-0 flex-1 text-label">Another device is typing. You are watching.</p>
+            <Button size="sm" onClick={() => void run(() => ipc.sessions.takeControl(sessionId))}>Take control</Button>
           </div>
         )}
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-bg">
-          <div ref={container} onContextMenu={onContextMenu} className="absolute inset-0 pt-1 pl-2" />
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-pane">
+          <div ref={container} onContextMenu={onContextMenu} className="absolute inset-0 pt-2 pl-3" />
           {overlay && (
             <PaneOverlay
               overlay={overlay}
               sessionId={sessionId}
               pending={pending}
+              unsaved={unsaved}
               onConnect={() => void connect()}
               reconnect={() => controller.connect()}
               onClose={() => void closePane(pane.id)}
             />
           )}
         </div>
+        {saving && host && <HostDialog from={host} onClose={() => setSaving(false)} />}
       </section>
     </ContextActions>
   );
@@ -171,13 +184,15 @@ function overlayFor(state: SessionState | undefined, opened: boolean): Overlay |
 interface OverlayProps {
   overlay: Overlay;
   sessionId: string | undefined;
+  /** Not in the library, so a password has nowhere to be saved. */
+  unsaved: boolean;
   pending: boolean;
   onConnect: () => void;
   reconnect: () => Promise<void>;
   onClose: () => void;
 }
 
-function PaneOverlay({ overlay, sessionId, pending, onConnect, reconnect, onClose }: OverlayProps) {
+function PaneOverlay({ overlay, sessionId, unsaved, pending, onConnect, reconnect, onClose }: OverlayProps) {
   const { error, message, progress } = overlay;
   const review = error?.host_key;
   const askPassword =
@@ -187,13 +202,14 @@ function PaneOverlay({ overlay, sessionId, pending, onConnect, reconnect, onClos
       // Text fields keep the system's own menu.
       <div
         onContextMenu={(event) => event.stopPropagation()}
-        className="absolute inset-0 flex items-center justify-center overflow-auto bg-bg p-4"
+        className="absolute inset-0 flex items-center justify-center overflow-auto bg-pane p-6"
       >
         {review ? (
           <HostKeyReview details={review} onTrusted={reconnect} onCancel={onClose} />
         ) : (
           <PasswordPrompt
             sessionId={sessionId ?? ""}
+            canSave={!unsaved}
             failed={error?.code === "authentication_failed"}
             onCancel={onClose}
           />
@@ -203,32 +219,32 @@ function PaneOverlay({ overlay, sessionId, pending, onConnect, reconnect, onClos
   }
   // A bar keeps earlier output readable.
   return (
-    <div role="status" className="absolute inset-x-0 bottom-0 flex items-center gap-3 border-t border-line bg-raised px-3 py-2">
+    <div role="status" className="absolute inset-x-0 bottom-0 flex items-center gap-3 border-t border-line bg-pane px-4 py-2.5">
       <p className={cn("min-w-0 flex-1 text-body", error && "text-danger")}>{message}</p>
       {!progress && (
-        <Button variant="primary" pending={pending} onClick={onConnect}>
+        <Button size="md" variant="primary" pending={pending} onClick={onConnect}>
           {sessionId ? "Reconnect" : "Connect"}
         </Button>
       )}
-      <Button onClick={onClose}>{progress ? "Cancel" : "Close"}</Button>
+      <Button size="md" onClick={onClose}>{progress ? "Cancel" : "Close"}</Button>
     </div>
   );
 }
 
-function PasswordPrompt({ sessionId, failed, onCancel }: { sessionId: string; failed: boolean; onCancel: () => void }) {
+function PasswordPrompt({ sessionId, canSave, failed, onCancel }: { sessionId: string; canSave: boolean; failed: boolean; onCancel: () => void }) {
   const [password, setPassword] = useState("");
   const [save, setSave] = useState(false);
   const { pending, error, run } = useAction();
   const submit = () =>
     run(() => ipc.sessions.authenticate(sessionId, password, save)).then((ok) => ok && setPassword(""));
   return (
-    <div className="w-full max-w-sm rounded-dialog border border-line bg-surface pt-2">
+    <div className="w-full max-w-sm overflow-hidden rounded-pane border border-line pt-5">
       <FormBody submit="Connect" pending={pending} error={error?.message} disabled={!password} onSubmit={submit} onCancel={onCancel}>
         <p className={cn("text-body", failed ? "text-danger" : "text-muted")}>
           {failed ? "The host rejected these credentials." : "Enter the password for this host."}
         </p>
         <SecretField label="Host password" value={password} onChange={setPassword} />
-        <Checkbox label="Save in the vault for this host" checked={save} onChange={setSave} />
+        {canSave && <Checkbox label="Save in the vault for this host" checked={save} onChange={setSave} />}
       </FormBody>
     </div>
   );

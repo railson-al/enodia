@@ -12,11 +12,17 @@ the data is gone.** Make a backup in **Settings → Backup**. It has its own pas
 
 - Add a host with name, address, port, user and login method. Passwords are optional:
   Enodia asks when it needs one.
-- Under *Sign-in*, choose a password or an SSH key. *New key* creates or imports one without
+- Under *Sign in with*, choose a password or an SSH key. *New key* creates or imports one without
   leaving the form; copy its public key there and add it to the host.
+- *Environment* marks a host as staging or production. On a production host every snippet asks
+  before it runs.
+- *Test connection* signs in once with the form as it is and saves nothing. It never accepts an
+  unknown fingerprint.
+- To connect without saving, type `user@address` or `user@address:port` in the search box and press
+  Enter. *Save host* above the terminal keeps it; otherwise it is forgotten when Enodia closes.
 - Groups can contain groups. Deleting a group keeps its hosts.
-- Drag a host to reorder it or to put it in a group. Drop it below the list to take it out of its
-  group. Without a mouse, use *Move up*, *Move down* and the group field in *Edit*.
+- Drag a host to reorder it or to put it in a group. In the list next to the terminals, drop it
+  below the last row to take it out of its group. Without a mouse, use *Move up*, *Move down* and the group field in *Edit*.
 - Right-click a host or group for its actions. *Change icon…* gives a host its own icon
   or logo, such as Ubuntu or Docker, and color.
 - Search looks at names, addresses and tags.
@@ -35,7 +41,7 @@ happens after a reinstall, and also when someone pretends to be your host.
 Tabs can be renamed, reordered and split. Enodia restores your layout after a restart, but as
 disconnected panes: an SSH connection ends when the app closes. To keep work running:
 
-- **tmux**: choose *Open with tmux* on the host. tmux must be installed there.
+- **tmux**: choose *Direct SSH with tmux* under *More options* of the host. tmux must be installed there.
 - **Managed session**: needs [your own server](self-hosting.md), which can read that session.
 
 Right-click a tab or a terminal for its actions. Programs that use the mouse, such as vim or htop,
@@ -53,6 +59,7 @@ Pasting several lines asks first.
 | Next / previous pane | Ctrl+Shift+→ / ← | Cmd+Shift+→ / ← |
 | Copy selection | Ctrl+Shift+C | Cmd+C |
 | Search hosts | Ctrl+Shift+F | Cmd+Shift+F |
+| Host list next to the terminals | Ctrl+Shift+B | Cmd+Shift+B |
 | Monitor panel | Ctrl+Shift+J | Cmd+Shift+J |
 | Lock vault | Ctrl+Shift+L | Cmd+Shift+L |
 
@@ -62,8 +69,9 @@ Change them in **Settings**.
 
 - **Files** copies files in both directions. It never replaces an existing file without asking.
   Whole folders cannot be transferred yet.
-- **Snippets** are inserted into the focused terminal. They run only when you say so.
-- **Monitor** shows CPU, memory, disk, load and uptime of a connected Linux host. Nothing is
+- **Snippets** are inserted into the focused terminal. They run only when you say so, and a
+  production host always asks first.
+- **Monitor** and the panel below the terminals show CPU, memory, disk, load and uptime of a connected Linux host. Nothing is
   installed on it. Values that cannot be read are shown as unavailable.
 
 ## Several computers
@@ -72,7 +80,7 @@ Connect them [directly](direct-sync.md) or through [your own server](self-hostin
 only encrypted changes. If two computers change the same item while apart, Enodia keeps both
 versions and asks you.
 
-Revoke a lost computer in **Sync & Devices**. It gets nothing new, but keeps what it already had.
+Revoke a lost computer in **Sync**. It gets nothing new, but keeps what it already had.
 Replace the passwords and keys it knew.
 
 ## Upgrade, go back, remove

@@ -79,11 +79,13 @@ Todos os requisitos abaixo são obrigatórios para o MVP público. As fases em R
 | Tela | Conteúdo |
 |---|---|
 | Onboarding | Escolher modo local, desbloqueio/cofre e importação opcional |
-| Hosts | Árvore de grupos, busca, tags, formulário e ações rápidas |
-| Workspace | Abas, terminais divididos, SFTP, monitoramento e status |
-| Identities | Chaves públicas, identidades, importação/geração e associações |
+| Hosts | Hosts por grupo, busca ou conexão direta por endereço, formulário e ações rápidas |
+| Terminal | Árvore de hosts, abas, terminais divididos e painel inferior |
+| Files | SFTP e transferências |
+| Monitor | Métricas do host conectado |
+| Keys | Chaves públicas, identidades, importação/geração e associações |
 | Snippets | Biblioteca, filtros e envio para terminal focado |
-| Sync & Devices | Modos, URL do servidor, pareamento, revogação, conflitos |
+| Sync | Modos, URL do servidor, pareamento, revogação, conflitos |
 | Settings | Aparência, terminal, segurança, rede, backups e informações do app |
 
 Estados obrigatórios: vazio, carregando, erro, desconectado, offline, bloqueado, sucesso e conflito (quando aplicável). Consulte DESIGN_SYSTEM.md.

@@ -1,42 +1,44 @@
-import { IconPlus, IconTerminal2, IconX } from "@tabler/icons-react";
+import {
+  IconLayoutBottombar, IconLayoutSidebar, IconPlus, IconTerminal2, IconX,
+} from "@tabler/icons-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { Button, IconButton } from "@/components/ui/Button";
 import { cn } from "@/components/ui/cn";
 import { ContextActions, type MenuItem } from "@/components/ui/Menu";
+import { openLocal } from "@/features/hosts/actions";
 import { WorkspaceMenu } from "@/features/workspaces/WorkspaceMenu";
 import { ResizeHandle } from "@/layouts/ResizeHandle";
+import { useUi } from "@/stores/ui";
 import { leaves, useWorkspace, type Pane, type Tab } from "@/stores/workspace";
 import { closeTab, closeTabs } from "./actions";
 import { TerminalPane } from "./TerminalPane";
 
-export function Workspace() {
+/** `onScreen` is false while another screen covers the terminals. */
+export function Workspace({ onScreen }: { onScreen: boolean }) {
   const tabs = useWorkspace((s) => s.tabs);
   const activeTab = useWorkspace((s) => s.activeTab);
-  const openTab = useWorkspace((s) => s.openTab);
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="relative min-h-0 flex-1">
-        {tabs.length === 0 && (
-          <EmptyState icon={IconTerminal2} title="No open sessions" description="Choose a host, or start a local terminal.">
-            <Button onClick={() => openTab("Local", { type: "local" })}>New local terminal</Button>
-          </EmptyState>
-        )}
-        {tabs.map((tab) => (
-          // Hidden tabs stay mounted so their sessions and scrollback live on.
-          <div
-            key={tab.id}
-            role="tabpanel"
-            id={`panel-${tab.id}`}
-            aria-labelledby={`tab-${tab.id}`}
-            hidden={tab.id !== activeTab}
-            className="absolute inset-0"
-          >
-            <PaneTree pane={tab.root} tab={tab} visible={tab.id === activeTab} />
-          </div>
-        ))}
-      </div>
+    <div className="relative min-h-0 flex-1">
+      {tabs.length === 0 && (
+        <EmptyState icon={IconTerminal2} title="No open sessions" description="Choose a host, or start a local terminal.">
+          <Button onClick={openLocal}>New local terminal</Button>
+        </EmptyState>
+      )}
+      {tabs.map((tab) => (
+        // Hidden tabs stay mounted so their sessions and scrollback live on.
+        <div
+          key={tab.id}
+          role="tabpanel"
+          id={`panel-${tab.id}`}
+          aria-labelledby={`tab-${tab.id}`}
+          hidden={tab.id !== activeTab}
+          className="absolute inset-0"
+        >
+          <PaneTree pane={tab.root} tab={tab} visible={onScreen && tab.id === activeTab} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -47,9 +49,10 @@ const selectAll = (input: HTMLInputElement | null) => {
   input?.select();
 };
 
-/** Lives in the title bar; the space after the tabs moves the window. */
+/** Lives next to the window controls; the space after the tabs moves the window. */
 export function TabBar() {
-  const { tabs, activeTab, sessions, states, activateTab, moveTab, renameTab, openTab } = useWorkspace();
+  const { tabs, activeTab, sessions, states, activateTab, moveTab, renameTab } = useWorkspace();
+  const { treeOpen, toggleTree, panelOpen, togglePanel } = useUi();
   const [renaming, setRenaming] = useState<string | null>(null);
   const dragged = useRef<string | null>(null);
 
@@ -93,8 +96,11 @@ export function TabBar() {
   };
 
   return (
-    <div data-tauri-drag-region className="flex min-w-0 flex-1 items-stretch">
-      <div role="tablist" aria-label="Sessions" className="flex min-w-0 overflow-x-auto [scrollbar-width:none]">
+    <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-1">
+      <IconButton label={treeOpen ? "Hide host list" : "Show host list"} onClick={toggleTree}>
+        <IconLayoutSidebar size={18} aria-hidden />
+      </IconButton>
+      <div role="tablist" aria-label="Sessions" className="flex min-w-0 gap-1 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeTab;
           const paneStates = leaves(tab.root).map((pane) => states[sessions[pane.id] ?? ""]);
@@ -118,8 +124,8 @@ export function TabBar() {
                 onKeyDown={(event) => onKeyDown(event, tab, index)}
                 title="Double-click or press F2 to rename"
                 className={cn(
-                  "flex max-w-52 shrink-0 items-center gap-2 border-t-2 border-r border-r-line pr-1 pl-3 text-body",
-                  selected ? "border-t-accent bg-bg text-text" : "border-t-transparent text-muted hover:bg-raised",
+                  "flex h-8 max-w-52 shrink-0 cursor-pointer items-center gap-2 rounded-control pr-1.5 pl-3 text-label transition-colors duration-150",
+                  selected ? "bg-selected font-medium" : "text-muted hover:bg-hover hover:text-text",
                 )}
               >
                 <StatusDot state={worst} />
@@ -138,7 +144,7 @@ export function TabBar() {
                       if (event.key === "Enter") event.currentTarget.blur();
                       if (event.key === "Escape") setRenaming(null);
                     }}
-                    className="h-6 w-28 rounded-control border border-control bg-bg px-1"
+                    className="h-6 w-28 rounded-md border border-control bg-pane px-1.5"
                   />
                 ) : (
                   <span className="truncate">{tab.title}</span>
@@ -146,23 +152,26 @@ export function TabBar() {
                 <IconButton
                   label={`Close ${tab.title}`}
                   tabIndex={-1}
-                  className="size-5"
+                  size="xs"
                   onClick={(event) => {
                     event.stopPropagation();
                     void closeTab(tab.id);
                   }}
                 >
-                  <IconX size={12} aria-hidden />
+                  <IconX size={14} aria-hidden />
                 </IconButton>
               </div>
             </ContextActions>
           );
         })}
       </div>
-      <IconButton label="New local terminal" className="mx-0.5 self-center" onClick={() => openTab("Local", { type: "local" })}>
-        <IconPlus size={16} aria-hidden />
+      <IconButton label="New local terminal" onClick={openLocal}>
+        <IconPlus size={18} aria-hidden />
       </IconButton>
-      <div data-tauri-drag-region className="min-w-8 flex-1" />
+      <div data-tauri-drag-region className="min-w-8 flex-1 self-stretch" />
+      <IconButton label="Toggle panel" aria-pressed={panelOpen} onClick={togglePanel}>
+        <IconLayoutBottombar size={18} aria-hidden />
+      </IconButton>
       <WorkspaceMenu />
     </div>
   );

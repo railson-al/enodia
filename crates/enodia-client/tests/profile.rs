@@ -27,6 +27,7 @@ fn local_draft() -> HostDraft {
         tags: vec!["prod".into()],
         notes: String::new(),
         session_mode: Default::default(),
+        environment: Default::default(),
         icon: None,
         color: None,
     }
@@ -188,4 +189,35 @@ async fn local_sessions_survive_lock_unless_configured() {
     client.lock_vault();
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert!(client.sessions().is_empty());
+}
+
+#[tokio::test]
+async fn an_address_can_be_used_without_saving_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let open = |user: &str, address: &str| client.unsaved_host(user.into(), address.into(), 22);
+    let host = open("root", "db.example.com").unwrap();
+    assert_eq!(open("root", "db.example.com").unwrap().id, host.id);
+    assert_ne!(open("admin", "db.example.com").unwrap().id, host.id);
+    assert!(open("root", "-oProxyCommand=x").is_err());
+    assert!(client.library().hosts().await.unwrap().is_empty());
+    for number in 2..100 {
+        open("root", &format!("h{number}")).unwrap();
+    }
+    assert_eq!(
+        open("root", "one-too-many").unwrap_err().code,
+        ErrorCode::LimitExceeded
+    );
+}
+
+#[tokio::test]
+async fn a_managed_host_cannot_be_tested_from_here() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let draft = HostDraft {
+        session_mode: enodia_core::domain::SessionMode::Managed,
+        ..local_draft()
+    };
+    let refused = client.test_host(draft).await.unwrap_err();
+    assert_eq!(refused.code, ErrorCode::Unsupported);
 }

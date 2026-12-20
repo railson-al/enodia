@@ -234,3 +234,60 @@ async fn generated_key_is_refused_until_authorised_and_sessions_are_independent(
         "{ended:?}"
     );
 }
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture"]
+async fn a_test_connects_without_saving_or_trusting_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let identity = client
+        .add_password("p".into(), secret(PASSWORD))
+        .await
+        .unwrap();
+    let unknown = client
+        .test_host(draft(Some(identity.id)))
+        .await
+        .unwrap_err();
+    assert_eq!(unknown.code, ErrorCode::HostKeyUnknown);
+    assert!(client.library().known_hosts().await.unwrap().is_empty());
+    client.trust_host(*unknown.host_key.unwrap()).await.unwrap();
+
+    let asks = client.test_host(draft(None)).await.unwrap_err();
+    assert_eq!(asks.code, ErrorCode::CredentialRequired);
+    client.test_host(draft(Some(identity.id))).await.unwrap();
+    assert!(client.library().hosts().await.unwrap().is_empty());
+    assert!(client.last_connected().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture"]
+async fn only_saved_hosts_remember_their_last_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let client = profile(dir.path()).await;
+    let host = client
+        .unsaved_host("tester".into(), "127.0.0.1".into(), ssh_port())
+        .unwrap();
+    let id = open(&client, &host).await;
+    let error = wait_failure(&client, id, ErrorCode::HostKeyUnknown).await;
+    client.trust_host(*error.host_key.unwrap()).await.unwrap();
+    client
+        .authenticate_session(id, secret(PASSWORD), false)
+        .await
+        .unwrap();
+    wait_connected(&client, id).await;
+    assert!(client.library().hosts().await.unwrap().is_empty());
+    assert!(client.last_connected().await.unwrap().is_empty());
+
+    let identity = client
+        .add_password("p".into(), secret(PASSWORD))
+        .await
+        .unwrap();
+    let saved = draft(Some(identity.id));
+    let saved = client.library().save_host(saved).await.unwrap();
+    let id = open(&client, &saved).await;
+    wait_connected(&client, id).await;
+    let times = client.last_connected().await.unwrap();
+    assert_eq!(times.keys().collect::<Vec<_>>(), [&saved.id]);
+    client.lock_vault();
+    assert!(client.last_connected().await.is_err());
+}

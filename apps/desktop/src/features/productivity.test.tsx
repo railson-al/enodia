@@ -26,7 +26,7 @@ afterEach(cleanup);
 
 const HOST: Host = {
   id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
-  group_id: null, tags: ["nginx"], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0,
+  group_id: null, tags: ["nginx"], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0, environment: "none",
 };
 
 test("formats remote metadata", () => {
@@ -106,7 +106,7 @@ test("a backup export needs the master password", async () => {
 test("the palette finds hosts by tag and restores focus on Escape", async () => {
   mockBackend({ host_list: [HOST] });
   render(<App />);
-  const search = await screen.findByRole("searchbox", { name: "Search hosts" });
+  const search = await screen.findByRole("searchbox", { name: "Search or connect" });
   search.focus();
   await userEvent.keyboard("{Control>}k{/Control}");
   await userEvent.type(await screen.findByRole("combobox"), "nginx");
@@ -132,7 +132,7 @@ test("an unknown host key is reviewed before browsing files", async () => {
   };
   mockBackend({ host_list: [HOST], sftp_open: fail({ code: "host_key_unknown", host_key }) });
   render(<App />);
-  await userEvent.click(await screen.findByRole("button", { name: "SFTP" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Files" }));
   await userEvent.click(await screen.findByRole("combobox", { name: "Host" }));
   await userEvent.click(await screen.findByRole("option", { name: HOST.name }));
   expect(await screen.findByText("SHA256:abc")).toBeTruthy();

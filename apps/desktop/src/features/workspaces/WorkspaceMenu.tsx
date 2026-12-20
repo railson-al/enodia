@@ -10,12 +10,14 @@ import { useAction } from "@/components/ui/useAction";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
+import { useUi } from "@/stores/ui";
 import { describeLayout, useWorkspace } from "@/stores/workspace";
 import type { WorkspaceLayout } from "@/types";
 
 /** Opens the tabs disconnected; the user decides what to connect. */
 export function openWorkspace(layout: WorkspaceLayout): void {
   useWorkspace.getState().restore(layout, false);
+  useUi.setState({ view: "terminal" });
 }
 
 export function WorkspaceMenu() {
@@ -33,8 +35,8 @@ export function WorkspaceMenu() {
     <>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild>
-          <IconButton label="Workspaces" className="mr-1 self-center" disabled={!unlocked}>
-            <IconLayoutDashboard size={16} aria-hidden />
+          <IconButton label="Workspaces" disabled={!unlocked}>
+            <IconLayoutDashboard size={18} aria-hidden />
           </IconButton>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -45,7 +47,7 @@ export function WorkspaceMenu() {
             {workspaces.length > 0 && <DropdownMenu.Separator className={MENU_SEPARATOR} />}
             {workspaces.map((layout) => (
               <DropdownMenu.Sub key={layout.id}>
-                <DropdownMenu.SubTrigger className={cn(MENU_ITEM, "justify-between data-[state=open]:bg-selected")}>
+                <DropdownMenu.SubTrigger className={cn(MENU_ITEM, "justify-between data-[state=open]:bg-hover")}>
                   {layout.name}
                   <IconChevronRight size={14} className="text-muted" aria-hidden />
                 </DropdownMenu.SubTrigger>

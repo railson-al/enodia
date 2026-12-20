@@ -3,6 +3,15 @@
 Versions follow [SemVer](https://semver.org). Before 1.0 a minor version may change the sync
 protocol; the notes say so.
 
+## Unreleased
+
+- New design with its own screens for hosts, terminal, files, monitor, keys, snippets and sync.
+  The status bar is gone: the navigation shows open sessions and sync problems.
+- Hosts can be marked as staging or production. Snippets always ask before they run in production.
+- Connect by typing `user@address`, without saving the host.
+- Test a connection from the host form.
+- The host list shows when this computer last connected.
+
 ## 0.1.0
 
 First version, a preview for Linux and Windows.

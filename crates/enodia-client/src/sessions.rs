@@ -105,7 +105,7 @@ impl Client {
                 tmux,
                 managed,
             } => {
-                let host = self.library().host(*host_id).await?;
+                let host = self.host(*host_id).await?;
                 if managed.is_some() || host.session_mode == SessionMode::Managed {
                     let connector = Arc::new(ManagedConnector::new(
                         Arc::downgrade(&self.inner),
@@ -222,6 +222,7 @@ impl Client {
                     tags: host.tags,
                     notes: host.notes,
                     session_mode: host.session_mode,
+                    environment: host.environment,
                     icon: host.icon,
                     color: host.color,
                 })

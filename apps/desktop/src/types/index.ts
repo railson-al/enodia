@@ -34,6 +34,8 @@ export interface WindowChrome {
 
 export type SessionMode = "direct" | "tmux" | "relay" | "managed";
 
+export type Environment = "none" | "staging" | "production";
+
 export interface HostDraft {
   id: string | null;
   name: string;
@@ -45,6 +47,7 @@ export interface HostDraft {
   tags: string[];
   notes: string;
   session_mode: SessionMode;
+  environment: Environment;
   /** Names from `features/hosts/hostIcons.ts`; unknown ones show the default. */
   icon: string | null;
   color: string | null;

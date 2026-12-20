@@ -65,6 +65,7 @@ pub fn draft(identity_id: Option<Uuid>) -> HostDraft {
         tags: vec![],
         notes: String::new(),
         session_mode: Default::default(),
+        environment: Default::default(),
         icon: None,
         color: None,
     }
@@ -219,6 +220,7 @@ pub async fn save_host(client: &Client, name: &str, id: Option<Uuid>) -> Host {
             tags: vec![],
             notes: String::new(),
             session_mode: SessionMode::Direct,
+            environment: Default::default(),
             icon: None,
             color: None,
         })

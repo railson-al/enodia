@@ -37,6 +37,50 @@ export function buildRows(groups: Group[], hosts: Host[], query: string, collaps
   return level(null, 0);
 }
 
+export interface GroupSection {
+  /** Null holds the hosts outside every group. */
+  group: Group | null;
+  /** Names of the groups around it, outermost first. */
+  parents: string[];
+  hosts: Host[];
+}
+
+/**
+ * The same order as the tree, one section per group. Groups that only hold
+ * other groups are left out, and so are empty ones while searching.
+ */
+export function buildSections(groups: Group[], hosts: Host[], query: string): GroupSection[] {
+  const sections: GroupSection[] = [];
+  const parents: string[] = [];
+  const rows = buildRows(groups, hosts, query, new Set());
+  rows.forEach((row, index) => {
+    if (row.type === "host") return;
+    parents.splice(row.depth);
+    const inside: Host[] = [];
+    for (const next of rows.slice(index + 1)) {
+      if (next.depth <= row.depth) break;
+      if (next.type === "host" && next.depth === row.depth + 1) inside.push(next.host);
+    }
+    const holdsGroups = groups.some((group) => group.parent_id === row.group.id);
+    if (inside.length > 0 || !holdsGroups) sections.push({ group: row.group, parents: [...parents], hosts: inside });
+    parents.push(row.group.name);
+  });
+  const outside = rows.flatMap((row) => (row.type === "host" && row.depth === 0 ? [row.host] : []));
+  if (outside.length > 0) sections.push({ group: null, parents: [], hosts: outside });
+  return sections;
+}
+
+/** "Outer / Inner", for lists that do not show the tree. */
+export function groupPath(groups: Group[], id: string): string {
+  const names: string[] = [];
+  for (let group = groups.find((g) => g.id === id); group && names.length <= groups.length; ) {
+    names.unshift(group.name);
+    const parent: string | null = group.parent_id;
+    group = groups.find((g) => g.id === parent);
+  }
+  return names.join(" / ");
+}
+
 /** Groups that `id` can move into without creating a cycle. */
 export function validParents(groups: Group[], id: string | null): Group[] {
   const inside = (group: Group): boolean => {

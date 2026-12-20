@@ -6,7 +6,7 @@ other device of the group.
 
 ## Set up
 
-1. On the first device: **Sync & Devices → Sync without a server…**
+1. On the first device: **Sync → Sync without a server…**
 2. There: **Add a device…**. It shows addresses and a one-use code.
 3. On the other device: **Join my other device…**, with any one of those addresses and the code.
 4. Compare the number on both screens, then accept on the first device.

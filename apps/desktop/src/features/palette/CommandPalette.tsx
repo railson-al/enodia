@@ -11,6 +11,7 @@ import type { IconType } from "@/components/ui/icon";
 import { keepOpenOnTitleBar, OVERLAY } from "@/components/ui/overlay";
 import { returnFocus } from "@/components/ui/returnFocus";
 import { insertSnippet } from "@/features/snippets/actions";
+import { connectHost } from "@/features/hosts/actions";
 import { hostColor, hostIcon } from "@/features/hosts/hostIcons";
 import { openWorkspace } from "@/features/workspaces/WorkspaceMenu";
 import { toError } from "@/services/ipc";
@@ -18,12 +19,13 @@ import { notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
 import { usePreferences } from "@/stores/preferences";
 import { useUi, type View } from "@/stores/ui";
-import { useWorkspace } from "@/stores/workspace";
 
 const PAGES: { view: View; label: string }[] = [
   { view: "hosts", label: "Show hosts" },
-  { view: "sftp", label: "Show files (SFTP)" },
-  { view: "identities", label: "Show identities" },
+  { view: "terminal", label: "Show terminal" },
+  { view: "files", label: "Show files (SFTP)" },
+  { view: "monitor", label: "Show monitor" },
+  { view: "keys", label: "Show keys" },
   { view: "snippets", label: "Show snippets" },
   { view: "sync", label: "Show sync & devices" },
   { view: "settings", label: "Show settings" },
@@ -33,7 +35,6 @@ export function CommandPalette() {
   const open = useUi((s) => s.paletteOpen);
   const { hosts, snippets, workspaces } = useLibrary();
   const custom = usePreferences((s) => s.value.keybindings);
-  const openTab = useWorkspace((s) => s.openTab);
   const chosen = useRef<(() => void) | null>(null);
   if (!open) return null;
 
@@ -57,15 +58,15 @@ export function CommandPalette() {
             chosen.current = null;
             if (action) setTimeout(action);
           }}
-          className="fixed top-[15%] left-1/2 z-40 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-dialog border border-line bg-surface shadow-xl"
+          className="fixed top-[15%] left-1/2 z-40 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden animate-rise rounded-pane border border-line bg-pane shadow-pop"
         >
           <Radix.Title className="sr-only">Command palette</Radix.Title>
           <Command label="Command palette" loop>
             <Command.Input
               placeholder="Search hosts and actions"
-              className="h-10 w-full border-b border-line bg-transparent px-4 text-field outline-none placeholder:text-subtle"
+              className="h-13 w-full border-b border-line bg-transparent px-5 text-lead outline-none"
             />
-            <Command.List className="max-h-[min(360px,60vh)] overflow-y-auto p-1">
+            <Command.List className="max-h-[min(360px,60vh)] overflow-y-auto p-2">
               <Command.Empty className="p-4 text-center text-body text-muted">No results</Command.Empty>
               {hosts.length > 0 && (
                 <Section heading="Hosts">
@@ -78,10 +79,7 @@ export function CommandPalette() {
                       label={host.name}
                       detail={`${host.username}@${host.address}`}
                       keywords={[host.address, host.username, ...host.tags]}
-                      onSelect={choose(() => {
-                        useUi.setState({ view: "hosts" });
-                        openTab(host.name, { type: "host", host_id: host.id });
-                      })}
+                      onSelect={choose(() => connectHost(host))}
                     />
                   ))}
                 </Section>
@@ -100,7 +98,7 @@ export function CommandPalette() {
                     />
                   ))}
                 {PAGES.map(({ view, label }) => (
-                  <Item key={view} id={`page ${view}`} icon={IconSettings} label={label} onSelect={choose(() => useUi.setState({ view, sidebarOpen: true }))} />
+                  <Item key={view} id={`page ${view}`} icon={IconSettings} label={label} onSelect={choose(() => useUi.setState({ view }))} />
                 ))}
               </Section>
               {snippets.length > 0 && (
@@ -136,7 +134,7 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
   return (
     <Command.Group
       heading={heading}
-      className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-subtle"
+      className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-meta [&_[cmdk-group-heading]]:text-muted"
     >
       {children}
     </Command.Group>
@@ -159,12 +157,12 @@ function Item({ id, icon: Icon, color, label, detail, keywords = [], onSelect }:
       value={id}
       keywords={[label, ...keywords]}
       onSelect={onSelect}
-      className="group flex h-8 items-center gap-2 rounded-control px-2 text-body data-[selected=true]:bg-selected"
+      className="group flex h-9 cursor-pointer items-center gap-3 rounded-row px-3 text-body data-[selected=true]:bg-hover"
     >
-      <Icon size={14} style={{ color }} className="shrink-0 text-subtle" aria-hidden />
+      <Icon size={16} style={{ color }} className="shrink-0 text-muted" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail && <span className="max-w-56 truncate text-label text-muted">{detail}</span>}
-      <IconCornerDownLeft size={12} className="invisible text-subtle group-data-[selected=true]:visible" aria-hidden />
+      <IconCornerDownLeft size={14} className="invisible text-muted group-data-[selected=true]:visible" aria-hidden />
     </Command.Item>
   );
 }
