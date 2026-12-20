@@ -1786,7 +1786,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "enodia-client"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1817,7 +1817,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1831,7 +1831,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "enodia-client",
@@ -1854,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-monitor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "enodia-core",
  "serde",
@@ -1862,7 +1862,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-p2p"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "enodia-core",
@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ed25519-dalek",
  "enodia-core",
@@ -1895,7 +1895,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
@@ -1924,7 +1924,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-session"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -1938,7 +1938,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-sftp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "enodia-core",
  "enodia-ssh",
@@ -1952,7 +1952,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-ssh"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "enodia-core",
@@ -1970,7 +1970,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "enodia-core",
@@ -1983,7 +1983,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "crypto_box",
@@ -2003,7 +2003,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-terminal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "enodia-core",
@@ -2013,7 +2013,7 @@ dependencies = [
 
 [[package]]
 name = "enodia-vault"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
