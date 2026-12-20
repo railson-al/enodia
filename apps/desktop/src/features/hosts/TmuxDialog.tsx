@@ -5,8 +5,8 @@ import { formatDate } from "@/features/sftp/format";
 import { ConnectGate } from "@/features/sftp/ConnectGate";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
-import { useWorkspace } from "@/stores/workspace";
 import type { EnodiaError, Host, TmuxSession } from "@/types";
+import { openSession } from "./actions";
 
 export function TmuxDialog({ host, onClose }: { host: Host; onClose: () => void }) {
   const [sessions, setSessions] = useState<TmuxSession[] | null>(null);
@@ -29,7 +29,7 @@ export function TmuxDialog({ host, onClose }: { host: Host; onClose: () => void 
   useEffect(() => void load(null), [load]);
 
   const attach = (session: TmuxSession) => {
-    useWorkspace.getState().openTab(host.name, { type: "host", host_id: host.id, tmux: session.name });
+    openSession(host.name, { type: "host", host_id: host.id, tmux: session.name });
     onClose();
   };
   const end = async (session: TmuxSession) => {
@@ -50,7 +50,7 @@ export function TmuxDialog({ host, onClose }: { host: Host; onClose: () => void 
 
   return (
     <Dialog title={`tmux sessions on ${host.name}`} description="Only sessions started by Enodia are listed." onClose={onClose}>
-      <div className="min-h-32 overflow-y-auto px-4 pb-4">
+      <div className="min-h-32 overflow-y-auto px-6 pb-6">
         {error ? (
           <ConnectGate
             error={error}
@@ -68,16 +68,16 @@ export function TmuxDialog({ host, onClose }: { host: Host; onClose: () => void 
         ) : (
           <ul className="rounded-control border border-line">
             {sessions.map((session) => (
-              <li key={session.name} className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-body last:border-0">
+              <li key={session.name} className="flex items-center gap-2 border-b border-line px-3 py-2 text-body last:border-0">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-mono text-label">{session.name}</p>
-                  <p className="text-meta text-subtle">
+                  <p className="text-meta text-muted">
                     Started {formatDate(session.created)}
                     {session.attached && ", attached"}
                   </p>
                 </div>
-                <Button onClick={() => void end(session)}>End</Button>
-                <Button variant="primary" onClick={() => attach(session)}>
+                <Button size="sm" onClick={() => void end(session)}>End</Button>
+                <Button size="sm" variant="primary" onClick={() => attach(session)}>
                   Attach
                 </Button>
               </li>

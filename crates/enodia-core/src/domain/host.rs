@@ -22,6 +22,16 @@ pub enum SessionMode {
     Managed,
 }
 
+/// What the host is used for. Saved commands ask before running in production.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Environment {
+    #[default]
+    None,
+    Staging,
+    Production,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Host {
     pub id: Uuid,
@@ -39,6 +49,8 @@ pub struct Host {
     pub sort_order: i64,
     #[serde(default)]
     pub session_mode: SessionMode,
+    #[serde(default)]
+    pub environment: Environment,
     /// Names from the app's icon and color sets. An app that does not know a
     /// name shows the default, so a newer device can add more.
     #[serde(default)]
@@ -64,6 +76,8 @@ pub struct HostDraft {
     pub notes: String,
     #[serde(default)]
     pub session_mode: SessionMode,
+    #[serde(default)]
+    pub environment: Environment,
     /// Names from the app's icon and color sets. An app that does not know a
     /// name shows the default, so a newer device can add more.
     #[serde(default)]
@@ -102,6 +116,7 @@ impl HostDraft {
             notes: self.notes,
             sort_order,
             session_mode: self.session_mode,
+            environment: self.environment,
             icon: validate_symbol(self.icon)?,
             color: validate_symbol(self.color)?,
         })
@@ -240,13 +255,14 @@ mod tests {
     }
 
     #[test]
-    fn hosts_saved_before_icons_still_load() {
+    fn hosts_saved_by_older_versions_still_load() {
         let host: Host = serde_json::from_value(serde_json::json!({
             "id": Uuid::nil(), "name": "a", "address": "a", "port": 22, "username": "u",
             "identity_id": null, "group_id": null,
         }))
         .unwrap();
         assert_eq!((host.icon, host.color), (None, None));
+        assert_eq!(host.environment, Environment::None);
     }
 
     #[test]

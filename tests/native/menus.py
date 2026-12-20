@@ -87,6 +87,7 @@ with App() as app:
     app.fill("Group name", "Servers")
     app.button("Save")
     app.gone("//*[@role='dialog']")
+    app.button("Terminal")
     expect_rows(app, "1:Servers", "1:one", "1:two", "1:three")
 
     drag(app, row("three"), row("one"), 0.2)

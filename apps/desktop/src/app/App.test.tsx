@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { HostKeyReview } from "@/features/terminal/HostKeyReview";
 import { useDialogs } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
-import { SIDEBAR, useUi } from "@/stores/ui";
+import { TREE, useUi } from "@/stores/ui";
 import { useWorkspace } from "@/stores/workspace";
 import { fail, mockBackend, UNLOCKED } from "@/test/backend";
 import type { Host } from "@/types";
@@ -21,8 +21,10 @@ afterEach(cleanup);
 
 const HOST: Host = {
   id: "h1", name: "Production", address: "prod.example", port: 22, username: "deploy", identity_id: null,
-  group_id: null, tags: [], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0,
+  group_id: null, tags: [], notes: "", session_mode: "direct", icon: null, color: null, sort_order: 0, environment: "none",
 };
+
+const showTerminal = async () => userEvent.click(await screen.findByRole("button", { name: "Terminal" }));
 
 test("first run requires a matching master password without a key store", async () => {
   const calls = mockBackend({ vault_status: { ...UNLOCKED, state: "uninitialized", has_password: false } });
@@ -117,11 +119,14 @@ test("deleting a host asks first and focuses Cancel", async () => {
 test("right click on a host opens its actions", async () => {
   mockBackend({ host_list: [HOST] });
   render(<App />);
+  await showTerminal();
   const row = await screen.findByRole("treeitem", { name: "Production" });
   await userEvent.pointer({ keys: "[MouseRight]", target: row });
   const menu = await screen.findByRole("menu");
   const labels = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-  expect(labels).toEqual(["Connect", "Browse files", "Edit", "Change icon…", "Duplicate", "Move up", "Move down", "Delete"]);
+  expect(labels).toEqual([
+    "Connect", "Browse files", "Show monitor", "Edit", "Change icon…", "Duplicate", "Copy SSH command", "Move up", "Move down", "Delete",
+  ]);
   await userEvent.click(within(menu).getByRole("menuitem", { name: "Edit" }));
   expect(await screen.findByRole("dialog", { name: "Edit host" })).toBeTruthy();
 });
@@ -147,6 +152,7 @@ test("a host is dragged into a group", async () => {
   const group = { id: "g1", name: "Servers", parent_id: null, sort_order: 0 };
   const calls = mockBackend({ host_list: [HOST], group_list: [group] });
   render(<App />);
+  await showTerminal();
   const row = await screen.findByRole("treeitem", { name: "Production" });
   const target = screen.getByRole("treeitem", { name: "Servers" });
   const dataTransfer = { setData: vi.fn() };
@@ -163,6 +169,7 @@ test("tabs are renamed and closed from their menu", async () => {
   mockBackend({ host_list: [HOST] });
   useWorkspace.setState({ tabs: [], activeTab: null });
   render(<App />);
+  await showTerminal();
   await screen.findByRole("treeitem", { name: "Production" });
   act(() => {
     const tab = (id: string) => ({
@@ -189,31 +196,32 @@ test("tabs are renamed and closed from their menu", async () => {
   act(() => useWorkspace.setState({ tabs: [], activeTab: null }));
 });
 
-test("the title bar holds the tabs and the window controls", async () => {
+test("tabs sit next to the window controls, which stay usable behind a dialog", async () => {
   const calls = mockBackend({
     host_list: [HOST],
     window_chrome: { platform: "linux", left: ["close", "minimize"], right: ["maximize"], rounded: true },
   });
   render(<App />);
+  await showTerminal();
   await screen.findByRole("treeitem", { name: "Production" });
   const bar = within(screen.getAllByRole("banner")[0]!);
-  await userEvent.click(await bar.findByRole("button", { name: "Minimize" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Minimize" }));
   expect(calls).toHaveBeenCalledWith("plugin:window|minimize", expect.anything());
   expect(bar.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Close window", "Minimize", "Hide sidebar", "New local terminal", "Workspaces", "Maximize",
+    "Hide host list", "New local terminal", "Toggle panel", "Workspaces", "Maximize",
   ]);
   expect(document.documentElement.hasAttribute("data-rounded")).toBe(true);
 
   // The window stays movable and closable behind a dialog, without closing it.
   await userEvent.click(screen.getAllByRole("button", { name: "New host" })[0]!);
-  const minimize = bar.getByRole("button", { name: "Minimize", hidden: true });
+  const behind = screen.getByRole("button", { name: "Minimize", hidden: true });
   // Its style allows the click; jsdom loads no stylesheet.
-  await userEvent.setup({ pointerEventsCheck: 0 }).click(minimize);
+  await userEvent.setup({ pointerEventsCheck: 0 }).click(behind);
   expect(screen.getByRole("dialog", { name: "New host" })).toBeTruthy();
 
-  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  await userEvent.click(bar.getByRole("button", { name: "Hide sidebar" }));
-  expect(screen.queryByRole("complementary")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Close" }));
+  await userEvent.click(bar.getByRole("button", { name: "Hide host list" }));
+  expect(screen.queryByRole("tree")).toBeNull();
 });
 
 test("a changed host key cannot be accepted without an explicit check", async () => {
@@ -237,17 +245,20 @@ test("a changed host key cannot be accepted without an explicit check", async ()
   expect(trusted).toHaveBeenCalledOnce();
 });
 
-test("the sidebar collapses and resizes from the keyboard", async () => {
+test("the host list resizes from the keyboard and the navigation shrinks to icons", async () => {
   mockBackend();
   render(<App />);
-  const handle = await screen.findByRole("separator", { name: "Resize sidebar" });
+  await showTerminal();
+  const handle = await screen.findByRole("separator", { name: "Resize host list" });
   handle.focus();
   await userEvent.keyboard("{ArrowRight}");
-  expect(useUi.getState().sidebarWidth).toBe(SIDEBAR.initial + 16);
+  expect(useUi.getState().treeWidth).toBe(TREE.initial + 16);
   await userEvent.keyboard("{ArrowRight>20/}");
-  expect(useUi.getState().sidebarWidth).toBe(SIDEBAR.max);
-  await userEvent.click(screen.getByRole("button", { name: "Hosts" }));
-  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(useUi.getState().treeWidth).toBe(TREE.max);
+  expect(screen.getByText("Enodia")).toBeTruthy();
+  act(() => useUi.getState().toggleNav());
+  expect(screen.queryByText("Enodia")).toBeNull();
+  expect(screen.getByRole("button", { name: "Hosts" })).toBeTruthy();
 });
 
 test("system theme resolves from the OS preference", () => {

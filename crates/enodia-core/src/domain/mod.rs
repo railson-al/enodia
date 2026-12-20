@@ -4,7 +4,9 @@ mod known_host;
 mod snippet;
 mod workspace;
 
-pub use host::{Group, Host, HostDraft, SessionMode, normalize_tags, validate_address};
+pub use host::{
+    Environment, Group, Host, HostDraft, SessionMode, normalize_tags, validate_address,
+};
 pub use identity::{Credential, Identity, IdentityKind, IdentitySummary};
 pub use known_host::KnownHost;
 pub use snippet::Snippet;

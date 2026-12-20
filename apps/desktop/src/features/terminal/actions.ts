@@ -14,7 +14,7 @@ async function canClose(panes: Leaf[]): Promise<boolean> {
     description: all("tmux")
       ? "The tmux session keeps running on the host. Attach again from the host's menu."
       : all("managed")
-        ? "The session keeps running on your server. Attach again from Sync & Devices."
+        ? "The session keeps running on your server. Attach again from Sync."
         : "Programs running in the terminal may be stopped.",
     confirm: "Close",
     destructive: true,

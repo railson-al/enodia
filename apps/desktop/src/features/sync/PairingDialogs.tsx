@@ -85,7 +85,7 @@ export function JoinDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       title="Join my other device"
-      description="On the device that already syncs, open Sync & Devices and choose “Add a device”. It shows the address and a code."
+      description="On the device that already syncs, open Sync and choose “Add a device”. It shows the address and a code."
       onClose={onClose}
     >
       <FormBody
@@ -106,7 +106,7 @@ export function JoinDialog({ onClose }: { onClose: () => void }) {
 
 const Waiting = ({ children }: { children: string }) => (
   <p role="status" className="flex items-center gap-2 text-body text-muted">
-    <IconLoader2 size={14} className="animate-spin" aria-hidden /> {children}
+    <IconLoader2 size={16} className="animate-spin" aria-hidden /> {children}
   </p>
 );
 
@@ -116,7 +116,7 @@ export function PairingDialog({ state, onClose }: { state: PairingState; onClose
   const inviting = state.step === "waiting" || (state.step === "compare" && state.device !== null);
   return (
     <Dialog title={inviting ? "Add a device" : "Pairing"} onClose={onClose}>
-      <div className="flex flex-col gap-4 px-4 pt-2 pb-4">
+      <div className="flex flex-col gap-4 px-6 pt-1 pb-6">
         {state.step === "starting" && <Waiting>Getting ready…</Waiting>}
         {state.step === "waiting" && (
           <>
@@ -149,7 +149,7 @@ export function PairingDialog({ state, onClose }: { state: PairingState; onClose
               <>
                 <p className="text-label text-muted">An accepted device receives your whole library, including passwords and private keys.</p>
                 {error && <p role="alert" className="text-body text-danger">{error.message}</p>}
-                <div className="flex justify-end gap-2">
+                <div className="flex justify-end gap-3">
                   <Button onClick={() => void run(() => ipc.pairing.decide(false))}>They differ, refuse</Button>
                   <Button variant="primary" pending={pending} onClick={() => void run(() => ipc.pairing.decide(true))}>
                     They match, accept
@@ -163,7 +163,7 @@ export function PairingDialog({ state, onClose }: { state: PairingState; onClose
         )}
         {state.step === "finished" && (
           <p role="status" className="flex items-center gap-2 text-body">
-            <IconCircleCheck size={16} className="text-success" aria-hidden /> Both devices are paired and syncing.
+            <IconCircleCheck size={16} className="text-accent" aria-hidden /> Both devices are paired and syncing.
           </p>
         )}
         {state.step === "failed" && <p role="alert" className="text-body text-danger">{state.error.message}</p>}
@@ -182,7 +182,7 @@ function Value({ label, text }: { label: string; text: string }) {
     <div>
       <p className="mb-1 text-label text-muted">{label}</p>
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 rounded-control border border-line bg-bg px-2 py-1.5 font-mono text-body break-words" data-selectable>
+        <p className="min-w-0 flex-1 rounded-control border border-line px-3 py-2 font-mono text-body break-words" data-selectable>
           {text}
         </p>
         <CopyButton label={`Copy ${label.toLowerCase()}`} text={text} />
@@ -202,7 +202,7 @@ function CopyButton({ label, text }: { label: string; text: string }) {
   };
   return (
     <Button onClick={copy} aria-label={label}>
-      {copied ? <IconCheck size={14} aria-hidden /> : <IconCopy size={14} aria-hidden />} {copied ? "Copied" : "Copy"}
+      {copied ? <IconCheck size={16} aria-hidden /> : <IconCopy size={16} aria-hidden />} {copied ? "Copied" : "Copy"}
     </Button>
   );
 }

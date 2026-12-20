@@ -18,14 +18,14 @@ export function MonitorView({ name, reading }: { name: string; reading: Reading 
   const { metrics, error } = reading ?? { metrics: null, error: null };
   if (!metrics) {
     return error ? (
-      <p role="alert" className="p-3 text-body text-muted">Unavailable. {error.message}</p>
+      <p role="alert" className="text-body text-muted">Unavailable. {error.message}</p>
     ) : (
-      <p role="status" className="p-3 text-body text-muted">Reading {name}…</p>
+      <p role="status" className="text-body text-muted">Reading {name}…</p>
     );
   }
   const { memory, disks, load } = metrics;
   return (
-    <div className="flex flex-col gap-3 p-3">
+    <div className="flex flex-col gap-4">
       <p className="flex gap-2 text-label">
         <span className="font-medium">{name}</span>
         <span role="status" className={error ? "text-warning" : "text-muted"}>
@@ -33,17 +33,17 @@ export function MonitorView({ name, reading }: { name: string; reading: Reading 
           {new Date(metrics.taken_at * 1000).toLocaleTimeString()}
         </span>
       </p>
-      <div className={cn("grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3", error && "opacity-60")}>
+      <div className={cn("grid grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-3", error && "opacity-60")}>
         <Tile label="CPU" value={percentText(metrics.cpu_percent)} note={metrics.cpu_percent === null ? "Measuring…" : "Since the previous reading"}>
           <Sparkline label="CPU" values={reading?.cpu ?? []} />
         </Tile>
         <Tile label="Memory" value={percentText(memory?.percent)} note={memory ? `${formatSize(memory.used)} of ${formatSize(memory.total)}` : "Unavailable"}>
           <Sparkline label="Memory" values={reading?.memory ?? []} />
         </Tile>
-        <div className="min-w-0 rounded-control border border-line p-2">
+        <div className="min-w-0 rounded-pane border border-line p-4">
           <h3 className="text-label text-muted">Disks</h3>
           {disks.length === 0 ? (
-            <p className="text-body">— <span className="text-label text-subtle">Unavailable</span></p>
+            <p className="text-body">— <span className="text-label text-muted">Unavailable</span></p>
           ) : (
             <ul className="mt-1 flex flex-col gap-1">
               {disks.map((disk) => (
@@ -52,13 +52,13 @@ export function MonitorView({ name, reading }: { name: string; reading: Reading 
                     <span className="min-w-0 flex-1 truncate font-mono" title={disk.mount}>{disk.mount}</span>
                     <span className="tabular-nums">{percentText(disk.percent)}</span>
                   </span>
-                  <span className="text-meta text-subtle">{formatSize(disk.used)} of {formatSize(disk.total)}</span>
+                  <span className="text-meta text-muted">{formatSize(disk.used)} of {formatSize(disk.total)}</span>
                 </li>
               ))}
             </ul>
           )}
         </div>
-        <dl className="grid min-w-0 grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1 rounded-control border border-line p-2 text-label">
+        <dl className="grid min-w-0 grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1 rounded-pane border border-line p-4 text-label">
           <Fact label="Load" value={load ? load.map((value) => value.toFixed(2)).join("  ") : "—"} />
           <Fact label="Uptime" value={formatUptime(metrics.uptime_seconds)} />
           <Fact label="SSH RTT" value={metrics.ssh_rtt_ms === null ? "—" : `${metrics.ssh_rtt_ms.toFixed(metrics.ssh_rtt_ms < 10 ? 1 : 0)} ms`} />
@@ -70,11 +70,11 @@ export function MonitorView({ name, reading }: { name: string; reading: Reading 
 
 function Tile({ label, value, note, children }: { label: string; value: string; note: string; children: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-control border border-line p-2">
+    <div className="min-w-0 rounded-pane border border-line p-4">
       <h3 className="text-label text-muted">{label}</h3>
-      <p className="text-screen leading-7 tabular-nums">{value}</p>
+      <p className="text-screen leading-9 font-semibold tracking-tight tabular-nums">{value}</p>
       {children}
-      <p className="mt-1 truncate text-meta text-subtle">{note}</p>
+      <p className="mt-1 truncate text-meta text-muted">{note}</p>
     </div>
   );
 }

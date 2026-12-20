@@ -80,7 +80,7 @@ impl ManagedConnector {
     }
 
     async fn create(&self, client: &Client, size: Size) -> Result<()> {
-        let host = client.library().host(self.host_id).await?;
+        let host = client.host(self.host_id).await?;
         let trusted = client
             .library()
             .known_host(&host.address, host.port)
@@ -174,6 +174,7 @@ impl Connector for ManagedConnector {
                 _ => error,
             })?,
         };
+        client.remember_connected(self.host_id).await;
         let (input, inputs) = mpsc::channel(TRANSPORT_QUEUE);
         let (events, output) = mpsc::channel(TRANSPORT_QUEUE);
         let (control, controls) = mpsc::channel(1);

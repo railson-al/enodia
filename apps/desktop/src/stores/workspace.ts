@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import type { PaneLayout, SessionSource, SessionState, SplitDirection, WorkspaceLayout } from "@/types";
 
@@ -220,4 +221,25 @@ export const useWorkspace = create<WorkspaceState>((set) => {
 export function activeLeaf(state: Pick<WorkspaceState, "tabs" | "activeTab">): Leaf | undefined {
   const tab = state.tabs.find((t) => t.id === state.activeTab);
   return tab && leaves(tab.root).find((l) => l.id === tab.activePane);
+}
+
+type Sessions = Pick<WorkspaceState, "tabs" | "sessions" | "states">;
+
+/** The first connected pane of each host, in tab order. */
+export function connectedHosts({ tabs, sessions, states }: Sessions): Map<string, { tab: string; pane: string }> {
+  const found = new Map<string, { tab: string; pane: string }>();
+  for (const tab of tabs) {
+    for (const { id, source } of leaves(tab.root)) {
+      if (source.type !== "host" || found.has(source.host_id)) continue;
+      if (states[sessions[id] ?? ""]?.status === "connected") found.set(source.host_id, { tab: tab.id, pane: id });
+    }
+  }
+  return found;
+}
+
+export function useConnectedHosts() {
+  const tabs = useWorkspace((s) => s.tabs);
+  const sessions = useWorkspace((s) => s.sessions);
+  const states = useWorkspace((s) => s.states);
+  return useMemo(() => connectedHosts({ tabs, sessions, states }), [tabs, sessions, states]);
 }

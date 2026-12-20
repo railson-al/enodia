@@ -1,11 +1,10 @@
-import type { TablerIcon } from "@tabler/icons-react";
 import { RadioGroup } from "radix-ui";
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { cn } from "./cn";
 import { Select, type Option } from "./Select";
 
 const CONTROL =
-  "w-full rounded-control border border-control bg-bg px-2 text-field text-text placeholder:text-subtle disabled:opacity-50";
+  "w-full rounded-control border border-line bg-pane px-3 text-body disabled:opacity-55 aria-invalid:border-danger";
 
 interface Common {
   label: string;
@@ -14,13 +13,13 @@ interface Common {
 
 function Shell({ id, label, hint, children, className }: Common & { id: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <label htmlFor={id} className="text-label text-muted">
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <label htmlFor={id} className="text-label font-medium">
         {label}
       </label>
       {children}
       {hint && (
-        <p id={`${id}-hint`} className="text-meta text-subtle">
+        <p id={`${id}-hint`} className="text-label text-muted">
           {hint}
         </p>
       )}
@@ -43,7 +42,7 @@ export function TextField({ label, hint, className, onChange, ...props }: TextPr
         aria-describedby={hint ? `${id}-hint` : undefined}
         {...props}
         onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "h-8")}
+        className={cn(CONTROL, "h-10")}
       />
     </Shell>
   );
@@ -65,7 +64,7 @@ export function TextArea({ label, hint, onChange, mono, className, ...props }: A
         spellCheck={false}
         {...props}
         onChange={(event) => onChange(event.target.value)}
-        className={cn(CONTROL, "resize-y py-1.5", mono && "font-mono text-body")}
+        className={cn(CONTROL, "resize-y py-2", mono && "font-mono text-label")}
       />
     </Shell>
   );
@@ -85,7 +84,7 @@ export function SelectField({ label, hint, value, onChange, options, placeholder
   const id = useId();
   return (
     <Shell id={id} label={label} hint={hint} className={className}>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-2">
         <Select
           id={id}
           value={value}
@@ -104,34 +103,35 @@ interface SegmentedProps<T extends string> {
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: { value: T; label: string; icon: TablerIcon }[];
+  options: { value: T; label: string }[];
+  hint?: string;
 }
 
 /** Two or three choices that decide what the rest of the form asks. */
-export function SegmentedField<T extends string>({ label, value, onChange, options }: SegmentedProps<T>) {
+export function SegmentedField<T extends string>({ label, value, onChange, options, hint }: SegmentedProps<T>) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1">
-      <span id={id} className="text-label text-muted">
+    <div className="flex flex-col gap-1.5">
+      <span id={id} className="text-label font-medium">
         {label}
       </span>
       <RadioGroup.Root
         aria-labelledby={id}
         value={value}
         onValueChange={(next) => onChange(next as T)}
-        className="flex h-8 rounded-control border border-control bg-bg p-0.5"
+        className="flex gap-0.5 rounded-control bg-track p-0.75"
       >
-        {options.map(({ value: option, label: text, icon: Icon }) => (
+        {options.map(({ value: option, label: text }) => (
           <RadioGroup.Item
             key={option}
             value={option}
-            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[3px] text-body text-muted transition-colors duration-100 hover:text-text data-[state=checked]:bg-selected data-[state=checked]:font-medium data-[state=checked]:text-text"
+            className="h-8.5 min-w-0 flex-1 truncate rounded-row px-2 text-label font-medium text-muted transition-colors duration-150 hover:text-text data-[state=checked]:bg-pane data-[state=checked]:text-text"
           >
-            <Icon size={14} className="shrink-0" aria-hidden />
-            <span className="truncate">{text}</span>
+            {text}
           </RadioGroup.Item>
         ))}
       </RadioGroup.Root>
+      {hint && <p className="text-label text-muted">{hint}</p>}
     </div>
   );
 }
@@ -145,20 +145,20 @@ interface CheckboxProps extends Common {
 export function Checkbox({ label, hint, checked, onChange, disabled }: CheckboxProps) {
   const id = useId();
   return (
-    <div className="flex items-start gap-2">
+    <div className="flex items-start gap-2.5">
       <input
         id={id}
         type="checkbox"
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 size-4 accent-(--accent-solid)"
+        className="mt-0.5 size-4 accent-(--accent)"
       />
       <div className="min-w-0">
-        <label htmlFor={id} className={cn("text-body", disabled && "text-subtle")}>
+        <label htmlFor={id} className={cn("text-body", disabled && "text-muted")}>
           {label}
         </label>
-        {hint && <p className="text-meta text-subtle">{hint}</p>}
+        {hint && <p className="text-label text-muted">{hint}</p>}
       </div>
     </div>
   );

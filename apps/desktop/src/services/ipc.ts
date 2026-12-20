@@ -73,6 +73,13 @@ export const ipc = {
     save: (host: T.HostDraft) => call<T.Host>("host_save", { host }),
     duplicate: (id: string) => call<T.Host>("host_duplicate", { id }),
     remove: (id: string) => call<undefined>("host_delete", { id }),
+    /** Signs in with unsaved settings. Answers in milliseconds. */
+    test: (host: T.HostDraft) => call<number>("host_test", { host }),
+    /** A host to connect to without adding it to the library. */
+    unsaved: (username: string, address: string, port: number) =>
+      call<T.Host>("host_unsaved", { username, address, port }),
+    /** Seconds since the Unix epoch, by host id. */
+    lastConnected: () => call<Record<string, number>>("host_last_connected"),
     arrange: (groupId: string | null, ordered: string[]) => call<undefined>("host_arrange", { groupId, ordered }),
   },
   groups: {

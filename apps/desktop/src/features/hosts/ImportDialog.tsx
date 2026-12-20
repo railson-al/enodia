@@ -37,11 +37,11 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         onClose={onClose}
       >
         {error && (
-          <p role="alert" className="px-4 text-body text-danger">
+          <p role="alert" className="px-6 pb-3 text-label text-danger">
             {error.message}
           </p>
         )}
-        <footer className="flex flex-wrap justify-end gap-2 p-4">
+        <footer className="flex flex-wrap justify-end gap-3 border-t border-line px-6 py-4">
           <Button pending={pending} onClick={() => load(true)}>
             Choose file…
           </Button>
@@ -72,7 +72,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     });
 
   return (
-    <Dialog title="Review hosts to import" onClose={onClose} className="w-[min(720px,calc(100vw-32px))]">
+    <Dialog title="Review hosts to import" onClose={onClose} sheet width={600}>
       <FormBody
         submit={`Import ${chosen.length} host(s)`}
         pending={pending}
@@ -82,7 +82,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         onCancel={onClose}
       >
         {preview.includes.length > 0 && !included && (
-          <div className="flex items-center gap-3 rounded-control border border-line bg-bg p-2 text-body">
+          <div className="flex items-center gap-3 rounded-control border border-line p-3 text-body">
             <p className="min-w-0 flex-1">
               The file includes others: <span className="font-mono text-label break-all">{preview.includes.join(", ")}</span>
             </p>
@@ -102,25 +102,25 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         {preview.hosts.length === 0 ? (
           <p className="py-4 text-center text-body text-muted">No hosts found. Wildcard entries are not imported.</p>
         ) : (
-          <ul aria-label="Hosts found" className="max-h-72 shrink-0 overflow-y-auto rounded-control border border-line">
+          <ul aria-label="Hosts found" className="shrink-0 rounded-control border border-line">
             {preview.hosts.map((host) => (
-              <li key={host.alias} className="flex items-start gap-2 border-b border-line px-2 py-1.5 last:border-0">
+              <li key={host.alias} className="flex items-start gap-3 border-b border-line px-3 py-2.5 last:border-0">
                 <input
                   type="checkbox"
                   aria-label={`Import ${host.alias}`}
                   checked={selected.has(host.alias)}
                   disabled={host.problem !== null}
                   onChange={() => toggle(host.alias)}
-                  className="mt-0.5 size-4 accent-(--accent-solid)"
+                  className="mt-0.5 size-4 accent-(--accent)"
                 />
                 <div className="min-w-0 flex-1 text-body">
                   <p className="truncate">
                     {host.alias}{" "}
-                    <span className="text-muted">
+                    <span className="font-mono text-meta text-muted">
                       {host.username || "?"}@{host.address}:{host.port}
                     </span>
                   </p>
-                  {host.identity_file && <p className="truncate font-mono text-meta text-subtle">{host.identity_file}</p>}
+                  {host.identity_file && <p className="truncate font-mono text-meta text-muted">{host.identity_file}</p>}
                   {host.problem && <p className="text-label text-danger">{host.problem}</p>}
                   {host.duplicate && <p className="text-label text-muted">Already in your library.</p>}
                   {host.unsupported.length > 0 && (
@@ -152,7 +152,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         {chosen.some((h) => h.identity_file) && (
           <Checkbox
             label="Import private keys into the vault"
-            hint="Copies the key files listed above. Protected keys are skipped; add those in Identities."
+            hint="Copies the key files listed above. Protected keys are skipped; add those in Keys."
             checked={keys}
             onChange={setKeys}
           />

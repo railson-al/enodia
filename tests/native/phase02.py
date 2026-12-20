@@ -54,7 +54,7 @@ with App(home) as app:
     wait_text(app, "aOKb")
     app.screenshot("02-split")
 
-    app.button("Vault unlocked, lock now")
+    app.button("Lock vault")
     app.find("//h2[.='Vault locked']")
     app.keys("")
     app.screenshot("02-locked-live")
@@ -69,6 +69,7 @@ with App(home) as app:
 with App(home) as app:
     app.fill("Master password", MASTER)
     app.button("Unlock")
+    app.button("Terminal")
     app.find("//p[contains(.,'restored and is not connected')]")
     app.screenshot("02-restored")
     assert len(app.call("POST", "/elements", {"using": "xpath", "value": "//*[@role='tab']"})) == 2

@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from "react";
 import { BINDINGS, bindingFor, describe, prettyKeys, type Action } from "@/app/keybindings";
+import { Page } from "@/components/shared/Page";
 import { Section } from "@/components/shared/Section";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Dialog, FormBody } from "@/components/ui/Dialog";
@@ -22,70 +23,66 @@ export function SettingsPage() {
     set(Object.fromEntries(keys.map((key) => [key, DEFAULTS[key]])));
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-2xl flex-col gap-8 p-6">
-        <h1 className="text-screen font-medium">Settings</h1>
+    <Page title="Settings" narrow>
+      <Section title="Appearance" onReset={() => reset("theme")}>
+        <SelectField
+          label="Theme"
+          value={value.theme}
+          onChange={(theme) => set({ theme: theme as Preferences["theme"] })}
+          options={[
+            { value: "system", label: "System" },
+            { value: "dark", label: "Dark" },
+            { value: "light", label: "Light" },
+          ]}
+        />
+      </Section>
 
-        <Section title="Appearance" onReset={() => reset("theme")}>
-          <SelectField
-            label="Theme"
-            value={value.theme}
-            onChange={(theme) => set({ theme: theme as Preferences["theme"] })}
-            options={[
-              { value: "system", label: "System" },
-              { value: "dark", label: "Dark" },
-              { value: "light", label: "Light" },
-            ]}
-          />
-        </Section>
+      <Section
+        title="Terminal"
+        onReset={() =>
+          reset("terminal_theme", "terminal_font", "terminal_font_size", "terminal_scrollback", "shell", "confirm_multiline_paste", "reconnect_attempts")
+        }
+      >
+        <SelectField
+          label="Terminal theme"
+          value={value.terminal_theme}
+          onChange={(terminal_theme) => set({ terminal_theme })}
+          options={Object.entries(TERMINAL_THEMES).map(([id, { label }]) => ({ value: id, label }))}
+        />
+        <CommitField label="Font" hint="An installed monospaced font." value={value.terminal_font} onCommit={(terminal_font) => set({ terminal_font })} />
+        <NumberField label="Font size" min={10} max={24} value={value.terminal_font_size} onCommit={(terminal_font_size) => set({ terminal_font_size })} />
+        <NumberField label="Scrollback lines" min={100} max={100000} value={value.terminal_scrollback} onCommit={(terminal_scrollback) => set({ terminal_scrollback })} />
+        <CommitField label="Local shell" hint="Full path. Leave empty for your default shell. Applies to new terminals." value={value.shell} onCommit={(shell) => set({ shell })} />
+        <NumberField label="Reconnection attempts" hint="0 turns automatic reconnection off." min={0} max={20} value={value.reconnect_attempts} onCommit={(reconnect_attempts) => set({ reconnect_attempts })} />
+        <Checkbox label="Confirm before pasting multiple lines" checked={value.confirm_multiline_paste} onChange={(confirm_multiline_paste) => set({ confirm_multiline_paste })} />
+      </Section>
 
-        <Section
-          title="Terminal"
-          onReset={() =>
-            reset("terminal_theme", "terminal_font", "terminal_font_size", "terminal_scrollback", "shell", "confirm_multiline_paste", "reconnect_attempts")
-          }
-        >
-          <SelectField
-            label="Terminal theme"
-            value={value.terminal_theme}
-            onChange={(terminal_theme) => set({ terminal_theme })}
-            options={Object.entries(TERMINAL_THEMES).map(([id, { label }]) => ({ value: id, label }))}
-          />
-          <CommitField label="Font" hint="An installed monospaced font." value={value.terminal_font} onCommit={(terminal_font) => set({ terminal_font })} />
-          <NumberField label="Font size" min={10} max={24} value={value.terminal_font_size} onCommit={(terminal_font_size) => set({ terminal_font_size })} />
-          <NumberField label="Scrollback lines" min={100} max={100000} value={value.terminal_scrollback} onCommit={(terminal_scrollback) => set({ terminal_scrollback })} />
-          <CommitField label="Local shell" hint="Full path. Leave empty for your default shell. Applies to new terminals." value={value.shell} onCommit={(shell) => set({ shell })} />
-          <NumberField label="Reconnection attempts" hint="0 turns automatic reconnection off." min={0} max={20} value={value.reconnect_attempts} onCommit={(reconnect_attempts) => set({ reconnect_attempts })} />
-          <Checkbox label="Confirm before pasting multiple lines" checked={value.confirm_multiline_paste} onChange={(confirm_multiline_paste) => set({ confirm_multiline_paste })} />
-        </Section>
+      <Keybindings custom={value.keybindings} onChange={(keybindings) => set({ keybindings })} />
 
-        <Keybindings custom={value.keybindings} onChange={(keybindings) => set({ keybindings })} />
+      <Section title="Security" onReset={() => reset("vault_timeout_minutes", "close_sessions_on_lock")}>
+        <NumberField label="Lock the vault after (minutes)" hint="0 never locks automatically." min={0} max={1440} value={value.vault_timeout_minutes} onCommit={(vault_timeout_minutes) => set({ vault_timeout_minutes })} />
+        <Checkbox
+          label="Close sessions when the vault locks"
+          hint="Otherwise open sessions keep running and only new connections need the vault."
+          checked={value.close_sessions_on_lock}
+          onChange={(close_sessions_on_lock) => set({ close_sessions_on_lock })}
+        />
+        <VaultMethods />
+        <KnownHosts />
+      </Section>
 
-        <Section title="Security" onReset={() => reset("vault_timeout_minutes", "close_sessions_on_lock")}>
-          <NumberField label="Lock the vault after (minutes)" hint="0 never locks automatically." min={0} max={1440} value={value.vault_timeout_minutes} onCommit={(vault_timeout_minutes) => set({ vault_timeout_minutes })} />
-          <Checkbox
-            label="Close sessions when the vault locks"
-            hint="Otherwise open sessions keep running and only new connections need the vault."
-            checked={value.close_sessions_on_lock}
-            onChange={(close_sessions_on_lock) => set({ close_sessions_on_lock })}
-          />
-          <VaultMethods />
-          <KnownHosts />
-        </Section>
+      <Section title="Monitoring" onReset={() => reset("monitor_interval_seconds")}>
+        <NumberField label="Read metrics every (seconds)" hint="Only while the monitor is open." min={2} max={300} value={value.monitor_interval_seconds} onCommit={(monitor_interval_seconds) => set({ monitor_interval_seconds })} />
+      </Section>
 
-        <Section title="Monitoring" onReset={() => reset("monitor_interval_seconds")}>
-          <NumberField label="Read metrics every (seconds)" hint="Only while the monitor panel is open." min={2} max={300} value={value.monitor_interval_seconds} onCommit={(monitor_interval_seconds) => set({ monitor_interval_seconds })} />
-        </Section>
+      <Backup />
 
-        <Backup />
-
-        <Section title="About">
-          <p className="text-body text-muted">
-            Enodia 0.1.0, AGPL-3.0. Enodia sends no telemetry and never checks for updates on its own.
-          </p>
-        </Section>
-      </div>
-    </div>
+      <Section title="About">
+        <p className="text-body text-muted">
+          Enodia 0.1.0, AGPL-3.0. Enodia sends no telemetry and never checks for updates on its own.
+        </p>
+      </Section>
+    </Page>
   );
 }
 
@@ -149,9 +146,10 @@ function Keybindings({ custom, onChange }: { custom: Record<string, string>; onC
     <Section title="Keybindings" onReset={() => onChange({})}>
       <ul className="flex flex-col">
         {actions.map((action) => (
-          <li key={action} className="flex h-8 items-center justify-between">
+          <li key={action} className="flex min-h-11 items-center justify-between">
             <span className="text-body">{BINDINGS[action].label}</span>
             <Button
+              size="sm"
               aria-label={`Change shortcut for ${BINDINGS[action].label}`}
               onClick={() => setRecording(action)}
               onBlur={() => setRecording(null)}
@@ -245,16 +243,16 @@ function KnownHosts() {
   };
   return (
     <div>
-      <h3 className="mb-1 text-label text-muted">Trusted hosts</h3>
+      <h3 className="mb-1.5 text-label font-medium">Trusted hosts</h3>
       <ul className="rounded-control border border-line">
         {known.map((host) => (
-          <li key={host.id} className="flex items-center gap-2 border-b border-line py-1 pr-1 pl-3 last:border-0">
+          <li key={host.id} className="flex items-center gap-2 border-b border-line py-2 pr-2 pl-4 last:border-0">
             <div className="min-w-0 flex-1">
               <p className="truncate text-body">{host.address}:{host.port}</p>
-              <p className="truncate font-mono text-meta text-subtle" data-selectable>{host.algorithm} {host.fingerprint}</p>
+              <p className="truncate font-mono text-meta text-muted" data-selectable>{host.algorithm} {host.fingerprint}</p>
             </div>
             <IconButton label={`Forget ${host.address}`} onClick={() => void forget(host.id, host.address)}>
-              <IconTrash size={14} aria-hidden />
+              <IconTrash size={16} aria-hidden />
             </IconButton>
           </li>
         ))}
@@ -275,7 +273,7 @@ function Backup() {
       <div className="flex gap-2">
         <Button disabled={!unlocked} onClick={() => setDialog("export")}>Export backup…</Button>
         <Button disabled={!unlocked} onClick={() => setDialog("restore")}>
-          <IconRestore size={14} aria-hidden /> Restore backup…
+          <IconRestore size={16} aria-hidden /> Restore backup…
         </Button>
       </div>
       {dialog && <BackupDialog mode={dialog} onClose={() => setDialog(null)} />}

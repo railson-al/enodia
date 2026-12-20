@@ -13,6 +13,7 @@ mod managed;
 mod monitor;
 mod peers;
 mod preferences;
+mod recent;
 mod server;
 mod sessions;
 mod sync;
@@ -26,7 +27,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use enodia_core::{Result, library::Library, ports::RecordRepository};
+use enodia_core::{Result, domain::Host, library::Library, ports::RecordRepository};
 use enodia_ssh::{Target, WeakConnection};
 use enodia_storage::Store;
 use enodia_sync::{SyncEngine, SyncedLibrary};
@@ -76,6 +77,10 @@ struct Inner {
     sessions: RwLock<HashMap<Uuid, Arc<sessions::Entry>>>,
     /// Live connections by host, so SFTP and monitoring can share them.
     connections: Mutex<HashMap<Uuid, (Target, WeakConnection)>>,
+    /// Hosts reached by address without saving them. Gone after a restart.
+    unsaved: Mutex<Vec<Host>>,
+    /// Guards the read and write of the last connection times.
+    recent: tokio::sync::Mutex<()>,
     files: files::Files,
     sync: sync::SyncState,
     peers: peers::PeersState,
@@ -109,6 +114,8 @@ impl Client {
                 repo,
                 sessions: RwLock::default(),
                 connections: Mutex::default(),
+                unsaved: Mutex::default(),
+                recent: tokio::sync::Mutex::default(),
                 files: files::Files::default(),
                 import: Mutex::default(),
                 preferences: watch::Sender::new(preferences),

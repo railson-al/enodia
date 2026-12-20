@@ -9,7 +9,10 @@ use std::{
 
 use enodia_core::{
     Error, ErrorCode, Result,
-    domain::{Credential, Group, Host, Identity, KnownHost, RecordKind, Snippet, WorkspaceLayout},
+    domain::{
+        Credential, Environment, Group, Host, Identity, KnownHost, RecordKind, Snippet,
+        WorkspaceLayout,
+    },
 };
 use enodia_p2p::{Address, PairingHost, pairing_connect};
 use enodia_protocol::api::{RegisteredDevice, ServerInfo};
@@ -936,6 +939,13 @@ fn fields(kind: RecordKind, payload: Option<&Vec<u8>>) -> Vec<Field> {
                 ("User", h.username),
                 ("Tags", h.tags.join(", ")),
                 ("Connection", format!("{:?}", h.session_mode)),
+                (
+                    "Environment",
+                    match h.environment {
+                        Environment::None => String::new(),
+                        other => format!("{other:?}"),
+                    },
+                ),
                 ("Icon", h.icon.unwrap_or_default()),
                 ("Color", h.color.unwrap_or_default()),
                 ("Notes", h.notes),

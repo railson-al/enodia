@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use enodia_client::{Client, ClientEvent, HostMetrics, Preferences, TmuxSession, VaultStatus};
 use enodia_core::{
     Result,
@@ -88,6 +90,30 @@ pub async fn host_duplicate(app: App<'_>, id: Uuid) -> Result<Host> {
 #[tauri::command]
 pub async fn host_delete(app: App<'_>, id: Uuid) -> Result<()> {
     changed(&app, app.library().delete_host(id).await)
+}
+
+/// Connects and signs in with unsaved settings. Answers in milliseconds.
+#[tauri::command]
+pub async fn host_test(app: App<'_>, host: HostDraft) -> Result<u64> {
+    app.touch();
+    let took = app.test_host(host).await?;
+    Ok(u64::try_from(took.as_millis()).unwrap_or(u64::MAX))
+}
+
+#[tauri::command]
+pub async fn host_unsaved(
+    app: App<'_>,
+    username: String,
+    address: String,
+    port: u16,
+) -> Result<Host> {
+    app.touch();
+    app.unsaved_host(username, address, port)
+}
+
+#[tauri::command]
+pub async fn host_last_connected(app: App<'_>) -> Result<HashMap<Uuid, u64>> {
+    app.last_connected().await
 }
 
 #[tauri::command]

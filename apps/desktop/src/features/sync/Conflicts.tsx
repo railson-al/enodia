@@ -53,14 +53,14 @@ function ConflictItem({ conflict }: { conflict: Conflict }) {
   return (
     <article aria-label={`Conflict in ${conflict.title}`} className="overflow-x-auto rounded-control border border-warning">
       <table className="w-full table-fixed text-left text-body">
-        <caption className="border-b border-line px-3 py-1.5 text-left">
+        <caption className="border-b border-line px-4 py-2.5 text-left font-medium">
           {KINDS[conflict.kind]}: {conflict.title}
         </caption>
         <thead>
           <tr className="border-b border-line text-label text-muted">
-            <th scope="col" className="w-28 px-3 py-1 font-normal"><span className="sr-only">Field</span></th>
+            <th scope="col" className="w-28 px-4 py-1.5 font-normal"><span className="sr-only">Field</span></th>
             {versions.map((version) => (
-              <th key={version.op_id ?? "current"} scope="col" className="px-3 py-1 font-normal">
+              <th key={version.op_id ?? "current"} scope="col" className="px-4 py-1.5 font-normal">
                 {version.op_id === null ? "In use on this device" : `From ${version.device ?? "an unknown device"}`}
               </th>
             ))}
@@ -71,12 +71,12 @@ function ConflictItem({ conflict }: { conflict: Conflict }) {
             const differs = versions.some((v) => !v.deleted && value(v, label) !== value(conflict.current, label));
             return (
               <tr key={label} className="align-top">
-                <th scope="row" className="px-3 py-1 text-label font-normal text-muted">
+                <th scope="row" className="px-4 py-1.5 text-label font-normal text-muted">
                   {label}
                   {differs && <span className="sr-only"> (different)</span>}
                 </th>
                 {versions.map((version) => (
-                  <td key={version.op_id ?? "current"} className={cn("max-h-40 px-3 py-1 break-words whitespace-pre-wrap", differs && "bg-raised")} data-selectable>
+                  <td key={version.op_id ?? "current"} className={cn("max-h-40 px-4 py-1.5 break-words whitespace-pre-wrap", differs && "bg-accent-soft")} data-selectable>
                     {version.deleted ? (label === labels[0] ? "Deleted" : "") : value(version, label) || "Empty"}
                   </td>
                 ))}
@@ -88,8 +88,8 @@ function ConflictItem({ conflict }: { conflict: Conflict }) {
           <tr>
             <td />
             {versions.map((version) => (
-              <td key={version.op_id ?? "current"} className="px-3 py-2">
-                <Button onClick={() => void keep(version)}>{version.deleted ? "Delete it" : "Keep this version"}</Button>
+              <td key={version.op_id ?? "current"} className="px-4 py-3">
+                <Button size="sm" onClick={() => void keep(version)}>{version.deleted ? "Delete it" : "Keep this version"}</Button>
               </td>
             ))}
           </tr>

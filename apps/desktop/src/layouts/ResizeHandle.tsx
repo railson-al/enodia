@@ -52,7 +52,7 @@ export function ResizeHandle(props: Props) {
       onPointerUp={() => (dragging.current = false)}
       onPointerCancel={() => (dragging.current = false)}
       className={cn(
-        "relative z-10 shrink-0 touch-none bg-line transition-colors duration-100 hover:bg-accent focus-visible:bg-accent",
+        "relative z-10 shrink-0 touch-none bg-line transition-colors duration-150 hover:bg-accent focus-visible:bg-accent",
         vertical
           ? "w-px cursor-col-resize before:absolute before:inset-y-0 before:-left-1 before:w-[9px]"
           : "h-px cursor-row-resize before:absolute before:inset-x-0 before:-top-1 before:h-[9px]",

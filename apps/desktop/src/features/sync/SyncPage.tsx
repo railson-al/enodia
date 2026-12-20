@@ -1,14 +1,14 @@
 import { IconAlertCircle, IconCircleCheck, IconDeviceDesktop, IconRefresh } from "@tabler/icons-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Page } from "@/components/shared/Page";
 import { Section } from "@/components/shared/Section";
 import { Button } from "@/components/ui/Button";
+import { openSession } from "@/features/hosts/actions";
 import { formatDate } from "@/features/sftp/format";
 import { ipc, toError } from "@/services/ipc";
 import { confirm, notify } from "@/stores/dialogs";
 import { useLibrary } from "@/stores/library";
 import { useSync } from "@/stores/sync";
-import { useUi } from "@/stores/ui";
-import { useWorkspace } from "@/stores/workspace";
 import type { Device, EnodiaError, ManagedSession, ServerStatus } from "@/types";
 import { Conflicts } from "./Conflicts";
 import { Direct } from "./Direct";
@@ -22,52 +22,49 @@ export function SyncPage() {
   const [dialog, setDialog] = useState<"setup" | "direct" | "join" | null>(null);
   const refresh = useSync((s) => s.refresh);
   useEffect(() => void refresh(), [refresh]);
-  if (!overview) return <p className="p-6 text-body text-muted">Loading…</p>;
+  if (!overview) return <p role="status" className="px-8 pt-2 text-body text-muted">Loading…</p>;
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-2xl flex-col gap-8 p-6">
-        <h1 className="text-screen font-medium">Sync &amp; Devices</h1>
-        {overview.revoked && (
-          <Notice tone="danger">
-            This device was revoked by another one. It keeps what it already had but gets nothing new. Turn sync off here
-            and pair again to come back.
-          </Notice>
-        )}
-        {overview.enabled ? (
-          <>
-            <Conflicts />
-            {overview.server && <Server server={overview.server} />}
-            {!overview.revoked && <Direct status={overview.peers} devices={overview.devices} />}
-            <Devices devices={overview.devices} canChange={!overview.revoked} canAdd={overview.server !== null || overview.peers !== null} />
-            {overview.server?.managed_sessions && <ManagedSessions />}
-            {!overview.server && !overview.revoked && (
-              <Section title="Server">
-                <p className="text-body text-muted">
-                  Your own server keeps changes for devices that are never on at the same time.
-                </p>
-                <div>
-                  <Button onClick={() => setDialog("setup")}>Connect to a new server…</Button>
-                </div>
-              </Section>
-            )}
-            <TurnOff />
-          </>
-        ) : (
-          <Section title="Sync">
-            <p className="text-body text-muted">
-              Enodia works only on this computer until you decide otherwise. To share hosts, identities and snippets
-              between your computers, run your own Enodia server or let your devices talk to each other. Everything is
-              encrypted before it leaves this device, and a server cannot read it.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" onClick={() => setDialog("setup")}>Connect to a new server…</Button>
-              <Button onClick={() => setDialog("direct")}>Sync without a server…</Button>
-              <Button onClick={() => setDialog("join")}>Join my other device…</Button>
-            </div>
-          </Section>
-        )}
-      </div>
+    <Page title="Sync" description="Your library on all your computers, encrypted before it leaves this one." narrow>
+      {overview.revoked && (
+        <Notice tone="danger">
+          This device was revoked by another one. It keeps what it already had but gets nothing new. Turn sync off here
+          and pair again to come back.
+        </Notice>
+      )}
+      {overview.enabled ? (
+        <>
+          <Conflicts />
+          {overview.server && <Server server={overview.server} />}
+          {!overview.revoked && <Direct status={overview.peers} devices={overview.devices} />}
+          <Devices devices={overview.devices} canChange={!overview.revoked} canAdd={overview.server !== null || overview.peers !== null} />
+          {overview.server?.managed_sessions && <ManagedSessions />}
+          {!overview.server && !overview.revoked && (
+            <Section title="Server">
+              <p className="text-body text-muted">
+                Your own server keeps changes for devices that are never on at the same time.
+              </p>
+              <div>
+                <Button onClick={() => setDialog("setup")}>Connect to a new server…</Button>
+              </div>
+            </Section>
+          )}
+          <TurnOff />
+        </>
+      ) : (
+        <Section title="Sync">
+          <p className="text-body text-muted">
+            Enodia works only on this computer until you decide otherwise. To share hosts, identities and snippets
+            between your computers, run your own Enodia server or let your devices talk to each other. Everything is
+            encrypted before it leaves this device, and a server cannot read it.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => setDialog("setup")}>Connect to a new server…</Button>
+            <Button onClick={() => setDialog("direct")}>Sync without a server…</Button>
+            <Button onClick={() => setDialog("join")}>Join my other device…</Button>
+          </div>
+        </Section>
+      )}
       {dialog === "direct" && <DirectDialog onClose={() => setDialog(null)} />}
       {dialog === "setup" && <SetupDialog named={overview.enabled} onClose={() => setDialog(null)} />}
       {dialog === "join" && pairing.step === "idle" && <JoinDialog onClose={() => setDialog(null)} />}
@@ -80,13 +77,13 @@ export function SyncPage() {
           }}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
 function Notice({ tone, children }: { tone: "warning" | "danger"; children: ReactNode }) {
   return (
-    <p role="status" className={`flex items-start gap-2 rounded-control border p-3 text-body ${tone === "danger" ? "border-danger" : "border-warning"}`}>
+    <p role="status" className={`flex items-start gap-2 rounded-control border p-3.5 text-body ${tone === "danger" ? "border-danger bg-danger-soft" : "border-warning"}`}>
       <IconAlertCircle size={16} className={`mt-0.5 shrink-0 ${tone === "danger" ? "text-danger" : "text-warning"}`} aria-hidden />
       <span>{children}</span>
     </p>
@@ -117,7 +114,7 @@ function Server({ server }: { server: ServerStatus }) {
           </p>
         </div>
         <Button pending={server.syncing} onClick={sync}>
-          {!server.syncing && <IconRefresh size={14} aria-hidden />} Sync now
+          {!server.syncing && <IconRefresh size={16} aria-hidden />} Sync now
         </Button>
       </div>
       {server.rejected > 0 && (
@@ -158,9 +155,9 @@ function Server({ server }: { server: ServerStatus }) {
 function Feature({ on, title, text }: { on: boolean; title: string; text: string }) {
   return (
     <li className="flex items-start gap-2">
-      {on ? <IconCircleCheck size={14} className="mt-0.5 shrink-0 text-success" aria-hidden /> : <span className="w-3.5 shrink-0" />}
+      {on ? <IconCircleCheck size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden /> : <span className="w-4 shrink-0" />}
       <span>
-        {title} <span className="text-label text-subtle">({on ? "available" : "off on this server"})</span>
+        {title} <span className="text-label text-muted">({on ? "available" : "off on this server"})</span>
         <span className="block text-label text-muted">{text}</span>
       </span>
     </li>
@@ -185,13 +182,13 @@ function Devices({ devices, canChange, canAdd }: { devices: Device[]; canChange:
     <Section title="Devices">
       <ul className="rounded-control border border-line">
         {devices.map((device) => (
-          <li key={device.id} className="flex h-10 items-center gap-2 border-b border-line pr-1.5 pl-3 text-body last:border-0">
-            <IconDeviceDesktop size={14} className="shrink-0 text-muted" aria-hidden />
-            <span className={`min-w-0 flex-1 truncate ${device.revoked ? "text-subtle" : ""}`}>{device.name}</span>
+          <li key={device.id} className="flex min-h-12 items-center gap-3 border-b border-line pr-2 pl-4 text-body last:border-0">
+            <IconDeviceDesktop size={16} className="shrink-0 text-muted" aria-hidden />
+            <span className={`min-w-0 flex-1 truncate ${device.revoked ? "text-muted" : ""}`}>{device.name}</span>
             {device.is_this && <span className="text-label text-muted">This device</span>}
             {device.revoked && <span className="text-label text-danger">Revoked</span>}
             {!device.is_this && !device.revoked && canChange && (
-              <Button aria-label={`Revoke ${device.name}`} onClick={() => void revoke(device)}>Revoke</Button>
+              <Button size="sm" aria-label={`Revoke ${device.name}`} onClick={() => void revoke(device)}>Revoke</Button>
             )}
           </li>
         ))}
@@ -237,8 +234,7 @@ function ManagedSessions() {
   const attach = (session: ManagedSession) => {
     const host = hosts.find((h) => h.address === session.target.host && h.port === session.target.port && h.username === session.username);
     if (!host) return notify("The host of this session is not in your library.", "error");
-    useWorkspace.getState().openTab(host.name, { type: "host", host_id: host.id, managed: session.id });
-    useUi.setState({ view: "hosts" });
+    openSession(host.name, { type: "host", host_id: host.id, managed: session.id });
   };
 
   return (
@@ -252,18 +248,18 @@ function ManagedSessions() {
       ) : (
         <ul className="rounded-control border border-line">
           {sessions.map((session) => (
-            <li key={session.id} className="flex items-center gap-2 border-b border-line px-3 py-1.5 text-body last:border-0">
+            <li key={session.id} className="flex items-center gap-2 border-b border-line py-2 pr-2 pl-4 text-body last:border-0">
               <div className="min-w-0 flex-1">
                 <p className="truncate">{session.title}</p>
-                <p className="truncate text-meta text-subtle">
+                <p className="truncate text-meta text-muted">
                   {session.username}@{session.target.host}:{session.target.port},{" "}
                   {session.expires_in_seconds === null
                     ? `${session.attached} attached`
                     : `ends in ${Math.max(1, Math.round(session.expires_in_seconds / 3600))} h without use`}
                 </p>
               </div>
-              <Button onClick={() => void end(session)}>End</Button>
-              <Button variant="primary" onClick={() => attach(session)}>Attach</Button>
+              <Button size="sm" onClick={() => void end(session)}>End</Button>
+              <Button size="sm" variant="primary" onClick={() => attach(session)}>Attach</Button>
             </li>
           ))}
         </ul>

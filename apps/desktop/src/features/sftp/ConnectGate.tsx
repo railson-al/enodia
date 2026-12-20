@@ -34,7 +34,7 @@ export function ConnectGate({ error, pending, onConnect, onCancel }: Props) {
   if (error.code === "credential_required" || error.code === "authentication_failed") {
     return (
       <div className="flex h-full items-center justify-center p-4">
-        <div className="w-full max-w-sm rounded-dialog border border-line bg-surface pt-2">
+        <div className="w-full max-w-sm overflow-hidden rounded-pane border border-line pt-5">
           <FormBody
             submit="Connect"
             pending={pending}

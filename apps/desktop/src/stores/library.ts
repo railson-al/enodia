@@ -10,18 +10,24 @@ interface LibraryState {
   knownHosts: KnownHost[];
   snippets: Snippet[];
   workspaces: WorkspaceLayout[];
+  /** Seconds since the Unix epoch, by host id. Only of this device. */
+  lastConnected: Record<string, number>;
+  /** Hosts opened by address in this run, which are not in the library. */
+  unsaved: Host[];
   loading: boolean;
   error: EnodiaError | null;
   refreshVault: () => Promise<void>;
   refresh: () => Promise<void>;
+  refreshLastConnected: () => Promise<void>;
 }
 
-const EMPTY = { hosts: [], groups: [], identities: [], knownHosts: [], snippets: [], workspaces: [] };
+const EMPTY = { hosts: [], groups: [], identities: [], knownHosts: [], snippets: [], workspaces: [], lastConnected: {} };
 
 /** Read-only view of what Rust holds. It never contains secrets. */
 export const useLibrary = create<LibraryState>((set, get) => ({
   vault: null,
   ...EMPTY,
+  unsaved: [],
   loading: true,
   error: null,
   refreshVault: async () => {
@@ -38,17 +44,29 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   refresh: async () => {
     if (get().vault?.state !== "unlocked") return;
     try {
-      const [hosts, groups, identities, knownHosts, snippets, workspaces] = await Promise.all([
+      const [hosts, groups, identities, knownHosts, snippets, workspaces, lastConnected] = await Promise.all([
         ipc.hosts.list(),
         ipc.groups.list(),
         ipc.identities.list(),
         ipc.knownHosts.list(),
         ipc.snippets.list(),
         ipc.workspaces.list(),
+        ipc.hosts.lastConnected(),
       ]);
-      set({ hosts, groups, identities, knownHosts, snippets, workspaces, loading: false, error: null });
+      set({ hosts, groups, identities, knownHosts, snippets, workspaces, lastConnected, loading: false, error: null });
     } catch (error) {
       set({ error: toError(error), loading: false });
     }
   },
+  refreshLastConnected: async () => {
+    if (get().vault?.state !== "unlocked") return;
+    const lastConnected = await ipc.hosts.lastConnected().catch(() => null);
+    if (lastConnected && get().vault?.state === "unlocked") set({ lastConnected });
+  },
 }));
+
+type Hosts = Pick<LibraryState, "hosts" | "unsaved">;
+
+/** A host of the library, or one opened by address. */
+export const findHost = ({ hosts, unsaved }: Hosts, id: string | null | undefined): Host | undefined =>
+  hosts.find((host) => host.id === id) ?? unsaved.find((host) => host.id === id);

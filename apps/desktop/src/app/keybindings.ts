@@ -1,7 +1,7 @@
 export type Action =
   | "palette" | "new-terminal" | "close-pane" | "next-tab" | "previous-tab"
   | "split-vertical" | "split-horizontal" | "next-pane" | "previous-pane"
-  | "toggle-sidebar" | "toggle-panel" | "search-hosts" | "lock-vault" | "copy";
+  | "toggle-sidebar" | "toggle-tree" | "toggle-panel" | "search-hosts" | "lock-vault" | "copy";
 
 interface Binding {
   label: string;
@@ -23,8 +23,9 @@ export const BINDINGS: Record<Action, Binding> = {
   "split-horizontal": { label: "Split down", keys: "Mod+Shift+-", inTerminal: true },
   "next-pane": { label: "Focus next pane", keys: "Mod+Shift+ArrowRight", inTerminal: true },
   "previous-pane": { label: "Focus previous pane", keys: "Mod+Shift+ArrowLeft", inTerminal: true },
-  "toggle-sidebar": { label: "Toggle sidebar", keys: "Mod+B", inTerminal: false },
-  "toggle-panel": { label: "Toggle monitor panel", keys: "Mod+Shift+J", inTerminal: true },
+  "toggle-sidebar": { label: "Toggle navigation names", keys: "Mod+B", inTerminal: false },
+  "toggle-tree": { label: "Toggle host list", keys: "Mod+Shift+B", inTerminal: true },
+  "toggle-panel": { label: "Toggle panel", keys: "Mod+Shift+J", inTerminal: true },
   "search-hosts": { label: "Search hosts", keys: "Mod+Shift+F", inTerminal: true },
   "lock-vault": { label: "Lock vault", keys: "Mod+Shift+L", inTerminal: true },
   copy: { label: "Copy terminal selection", keys: IS_MAC ? "Mod+C" : "Mod+Shift+C", inTerminal: true },

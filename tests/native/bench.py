@@ -104,6 +104,7 @@ def show(name, value, goal=""):
 
 
 def open_terminal(app):
+    app.button("Terminal")
     app.button("New local terminal")
 
 

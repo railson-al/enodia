@@ -23,7 +23,7 @@ docker compose exec enodia enodia-server setup-token
 ```
 
 There is no default password. The last command prints a token that registers one device and
-then stops working. In the app open **Sync & Devices → Connect to a new server** and enter
+then stops working. In the app open **Sync → Connect to a new server** and enter
 the address and the token. Add your other devices from there with a pairing code.
 
 The container runs as an unprivileged user with a read-only file system and no

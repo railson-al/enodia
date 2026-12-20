@@ -42,16 +42,16 @@ function Items({ menu, items }: { menu: Primitives; items: MenuItem[] | (() => M
   ));
 }
 
-export function ActionMenu({ label, items, className }: { label: string; items: MenuItem[]; className?: string }) {
+export function ActionMenu({ label, items, size, className }: { label: string; items: MenuItem[]; size?: "md" | "sm"; className?: string }) {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <IconButton label={label} className={cn("size-6", className)}>
-          <IconDotsVertical size={14} aria-hidden />
+        <IconButton label={label} size={size} className={className}>
+          <IconDotsVertical size={18} aria-hidden />
         </IconButton>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" className={cn(MENU_CONTENT, "min-w-40")} {...contain}>
+        <DropdownMenu.Content align="end" className={cn(MENU_CONTENT, "min-w-48")} {...contain}>
           <Items menu={DropdownMenu} items={items} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -77,7 +77,7 @@ export function ContextActions({ items, onCloseAutoFocus, children }: ContextPro
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className={cn(MENU_CONTENT, "min-w-40")} onCloseAutoFocus={onCloseAutoFocus} {...contain}>
+        <ContextMenu.Content className={cn(MENU_CONTENT, "min-w-48")} onCloseAutoFocus={onCloseAutoFocus} {...contain}>
           <Items menu={ContextMenu} items={items} />
         </ContextMenu.Content>
       </ContextMenu.Portal>

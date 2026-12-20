@@ -29,10 +29,11 @@ with App() as app:
     app.fill("Port", PORT)
     app.fill("Username", "tester")
     app.fill("Name", "Fixture")
+    app.click("//summary[.='More options']")
     choose(app, "Direct SSH", "Direct SSH with tmux")
     app.button("Save")
 
-    app.button("SFTP")
+    app.button("Files")
     choose(app, "Choose a host…", "Fixture")
     app.button("Trust and connect")
     app.fill("Host password", "correct-horse")

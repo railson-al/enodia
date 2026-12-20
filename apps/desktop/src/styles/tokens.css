@@ -2,24 +2,24 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --window-radius: 0;
-  --bg: #15181e;
-  --surface: #1c2029;
-  --surface-raised: #242a35;
-  --surface-selected: #303b4e;
-  --border: #343c49;
-  --control-border: #657387;
-  --text: #e2e8f0;
-  --text-muted: #a3afbf;
-  --text-subtle: #8895a7;
-  --accent: #93b4f3;
-  --accent-solid: #315fa8;
-  --on-accent: #ffffff;
-  --success: #86cba0;
-  --warning: #f0c47b;
-  --danger: #f3a0a6;
-  --danger-solid: #a8323b;
-  --focus: #a6c5ff;
-  --overlay: rgb(8 10 14 / 0.6);
+  --side: #151718;
+  --pane: #1d2021;
+  --text: #ecefef;
+  --text-muted: #a2a9ab;
+  --line: #303537;
+  --hover: #272b2c;
+  --selected: #2b3031;
+  --control: #495053;
+  --idle: #6a7275;
+  --track: #2a2e30;
+  --accent: #4cc5a5;
+  --on-accent: #08251d;
+  --accent-soft: #1c3830;
+  --warning: #e2b266;
+  --danger: #ff9c92;
+  --on-danger: #2c0b07;
+  --danger-soft: #3b2422;
+  --overlay: rgb(0 0 0 / 0.55);
   --host-red: #f87171;
   --host-orange: #fb923c;
   --host-yellow: #facc15;
@@ -32,24 +32,24 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f8fafc;
-  --surface: #ffffff;
-  --surface-raised: #f1f5f9;
-  --surface-selected: #dbeafe;
-  --border: #cbd5e1;
-  --control-border: #64748b;
-  --text: #172033;
-  --text-muted: #475569;
-  --text-subtle: #526276;
-  --accent: #1d4ed8;
-  --accent-solid: #1d4ed8;
+  --side: #f1f3f3;
+  --pane: #fcfdfd;
+  --text: #1a1d1e;
+  --text-muted: #5c6366;
+  --line: #e1e5e6;
+  --hover: #e6e9ea;
+  --selected: #e1e5e6;
+  --control: #c6cbcd;
+  --idle: #9da4a7;
+  --track: #e9eced;
+  --accent: #0b7560;
   --on-accent: #ffffff;
-  --success: #166534;
-  --warning: #92400e;
-  --danger: #b91c1c;
-  --danger-solid: #b91c1c;
-  --focus: #1d4ed8;
-  --overlay: rgb(23 32 51 / 0.35);
+  --accent-soft: #e0f1eb;
+  --warning: #80530a;
+  --danger: #b3261e;
+  --on-danger: #ffffff;
+  --danger-soft: #fae9e7;
+  --overlay: rgb(20 24 25 / 0.36);
   --host-red: #b91c1c;
   --host-orange: #b4480c;
   --host-yellow: #8a6100;
@@ -61,5 +61,5 @@
 }
 
 :root[data-rounded] {
-  --window-radius: 10px;
+  --window-radius: 14px;
 }

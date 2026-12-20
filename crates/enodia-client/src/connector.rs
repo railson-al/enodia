@@ -1,12 +1,12 @@
 use std::{
     sync::{Mutex, PoisonError, Weak},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use async_trait::async_trait;
 use enodia_core::{
     Error, ErrorCode, Result,
-    domain::{Credential, Host, SessionMode},
+    domain::{Credential, Host, HostDraft, SessionMode},
     error::HostKeyDetails,
     ports::TerminalTransport,
 };
@@ -49,7 +49,7 @@ impl Connector for HostConnector {
     ) -> Result<TerminalTransport> {
         let inner = self.client.upgrade().ok_or_else(Error::cancelled)?;
         let client = Client { inner };
-        let host = client.library().host(self.host_id).await?;
+        let host = client.host(self.host_id).await?;
         let typed = self
             .password
             .lock()
@@ -97,9 +97,25 @@ impl Client {
         cancel: CancellationToken,
         on_stage: Box<dyn Fn(Stage) + Send + Sync>,
     ) -> Result<SshConnection> {
-        let target = target(host);
+        let connection = self.reach(host, typed_password, cancel, on_stage).await?;
+        self.inner
+            .connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(host.id, (target(host), connection.downgrade()));
+        self.remember_connected(host.id).await;
+        Ok(connection)
+    }
+
+    async fn reach(
+        &self,
+        host: &Host,
+        typed_password: Option<Zeroizing<String>>,
+        cancel: CancellationToken,
+        on_stage: Box<dyn Fn(Stage) + Send + Sync>,
+    ) -> Result<SshConnection> {
         let options = ConnectOptions {
-            target: target.clone(),
+            target: target(host),
             trusted_key: self
                 .library()
                 .known_host(&host.address, host.port)
@@ -110,28 +126,38 @@ impl Client {
             cancel,
             on_stage,
         };
-        let connection = if host.session_mode == SessionMode::Relay {
+        if host.session_mode == SessionMode::Relay {
             let cancel = options.cancel.clone();
             let tunnel = async { self.server().await?.relay(&host.address, host.port).await };
             let stream = tokio::select! {
                 () = cancel.cancelled() => return Err(Error::cancelled()),
                 stream = tunnel => stream?,
             };
-            SshConnection::connect_over(stream, options).await?
+            SshConnection::connect_over(stream, options).await
         } else {
-            SshConnection::connect(options).await?
-        };
-        self.inner
-            .connections
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(host.id, (target, connection.downgrade()));
-        Ok(connection)
+            SshConnection::connect(options).await
+        }
+    }
+
+    /// Signs in with unsaved settings and leaves again. Fails like a session
+    /// does: an unknown host key is reported, never accepted.
+    pub async fn test_host(&self, draft: HostDraft) -> Result<Duration> {
+        let host = draft.validate(0)?;
+        if host.session_mode == SessionMode::Managed {
+            return Err(Error::new(
+                ErrorCode::Unsupported,
+                "Your server opens this connection, so it cannot be tested from here.",
+            ));
+        }
+        let started = Instant::now();
+        self.reach(&host, None, CancellationToken::new(), Box::new(|_| {}))
+            .await?;
+        Ok(started.elapsed())
     }
 
     /// The connection that is open to the host, if any.
     pub(crate) async fn live_connection(&self, host_id: Uuid) -> Result<Option<SshConnection>> {
-        let host = self.library().host(host_id).await?;
+        let host = self.host(host_id).await?;
         Ok(self
             .inner
             .connections
@@ -153,7 +179,7 @@ impl Client {
         if let Some(connection) = self.live_connection(host_id).await? {
             return Ok(connection);
         }
-        let host = self.library().host(host_id).await?;
+        let host = self.host(host_id).await?;
         self.dial(&host, password, CancellationToken::new(), Box::new(|_| {}))
             .await
     }

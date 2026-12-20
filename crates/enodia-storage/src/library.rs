@@ -89,6 +89,7 @@ mod tests {
             tags: vec![],
             notes: "private-note-marker".into(),
             session_mode: Default::default(),
+            environment: Default::default(),
             icon: None,
             color: None,
         }
