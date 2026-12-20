@@ -13,6 +13,7 @@ import { DEFAULTS, usePreferences } from "@/stores/preferences";
 import { TERMINAL_THEMES } from "@/styles/terminal-themes";
 import type { Preferences } from "@/types";
 import { IconRestore, IconTrash } from "@tabler/icons-react";
+import { version } from "../../../package.json";
 
 export function SettingsPage() {
   const value = usePreferences((s) => s.value);
@@ -79,7 +80,7 @@ export function SettingsPage() {
 
       <Section title="About">
         <p className="text-body text-muted">
-          Enodia 0.1.0, AGPL-3.0. Enodia sends no telemetry and never checks for updates on its own.
+          Enodia {version}, AGPL-3.0. Enodia sends no telemetry and never checks for updates on its own.
         </p>
       </Section>
     </Page>
